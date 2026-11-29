@@ -49,6 +49,7 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     page = Nokogiri::HTML(response.body)
     assert_equal SOURCE, page.at_css("blockquote.text-post-media")["data-text-post-permalink"]
     assert_equal 1, page.css("script[src='https://www.threads.com/embed.js']").size
+    assert_equal "reload", page.at_css("meta[name='turbo-visit-control']")["content"]
   end
 
   test "a short link starts a draft and a second message keeps that source" do
