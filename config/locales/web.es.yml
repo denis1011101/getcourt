@@ -473,13 +473,14 @@ es:
         many: "%{count} partidos"
         other: "%{count} partidos"
   play_requests:
-    home_title: Buscan compañero, entrenador o pista
+    home_title: Buscan compañero, entrenador o pista, u ofrecen un horario
     kinds:
       partner: Busca compañero de juego
       coach: Busca entrenador
       court: Busca pista
+      slot: Ofrece una pista libre
     import: "\U0001F9F5 Compartir una búsqueda de Threads"
-    import_hint: Comparte la publicación de alguien que busca compañero, entrenador o pista. Pega el enlace o código de inserción de Threads y adjunta una captura o el texto de la publicación.
+    import_hint: Comparte la publicación de alguien que busca compañero, entrenador o pista, u ofrece un horario libre. Pega el enlace o código de inserción de Threads y adjunta una captura o el texto de la publicación.
     attach_screenshot: Adjuntar captura
     invalid_screenshot: Adjunta una captura PNG, JPEG o WebP de hasta 8 MB.
     sign_in_to_import: Inicia sesión para crear una solicitud desde Threads.

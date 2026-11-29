@@ -1,5 +1,5 @@
 class PlayRequest < ApplicationRecord
-  KINDS = %w[partner coach court].freeze
+  KINDS = %w[partner coach court slot].freeze
   THREADS_URL = %r{https?://(?:www\.)?threads\.(?:com|net)/(?:@[\w.]+/post/|share/)[\w-]+}i
 
   belongs_to :user

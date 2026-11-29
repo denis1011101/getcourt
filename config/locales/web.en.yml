@@ -469,13 +469,14 @@ en:
         many: "%{count} games"
         other: "%{count} games"
   play_requests:
-    home_title: Looking for a partner, coach or court
+    home_title: Looking for a partner, coach or court, or offering a slot
     kinds:
       partner: Looking for a partner
       coach: Looking for a coach
       court: Looking for a court
+      slot: Offering a court slot
     import: "\U0001F9F5 Share a search from Threads"
-    import_hint: Share a post from someone looking for a partner, coach or court. Paste the Threads link or embed code and attach a screenshot or paste the post text.
+    import_hint: Share a post from someone looking for a partner, coach or court, or offering a court slot. Paste the Threads link or embed code and attach a screenshot or paste the post text.
     attach_screenshot: Attach screenshot
     invalid_screenshot: Attach a PNG, JPEG or WebP screenshot up to 8 MB.
     sign_in_to_import: Sign in to create a request from Threads.

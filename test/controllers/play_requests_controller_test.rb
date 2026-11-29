@@ -39,6 +39,19 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "slot request is shown on the home page and can be responded to" do
+    request = PlayRequest.create!(
+      user: @publisher, kind: "slot", sport: "Tennis", city: "Moscow",
+      description: "Two slots today at Playpark", source_url: SOURCE, published_at: Time.current
+    )
+    get root_path
+    assert_includes response.body, "Offering a court slot"
+    sign_in_as(@respondent)
+    post respond_play_request_path(request), params: { play_request_response: { message: "I take 19:00" } }
+    assert_redirected_to play_request_path(request)
+    assert_equal 1, request.responses.count
+  end
+
   test "request page embeds the Threads post built from the stored link only" do
     request = PlayRequest.create!(
       user: @publisher, kind: "partner", sport: "Tennis", city: "Moscow",
