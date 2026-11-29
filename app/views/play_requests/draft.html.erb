@@ -27,7 +27,10 @@
     </div>
     <div>
       <%= form.label :skill_level, t("play_requests.skill_level") %>
-      <%= form.text_field :skill_level, maxlength: 100, class: field_classes %>
+      <% current_level = @play_request.skill_level.presence %>
+      <%= form.select :skill_level,
+            User::SKILL_LEVELS.map { |level| [User.skill_level_label(level), level] } + (current_level && !User::SKILL_LEVELS.include?(current_level) ? [[current_level, current_level]] : []),
+            { include_blank: true }, class: field_classes %>
     </div>
     <div>
       <%= form.label :description, t("play_requests.description") %>

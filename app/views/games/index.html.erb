@@ -110,7 +110,7 @@
           <button type="submit" name="skill_level" value="<%= active ? '' : level %>"
                   class="flex-shrink-0 rounded-full px-4 py-2 text-sm font-medium border transition
                          <%= active ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400 dark:bg-slate-800 dark:text-slate-200 dark:border-white/10 dark:hover:border-white/25' %>">
-            <%= level.titleize %>
+            <%= User.skill_level_label(level) %>
           </button>
         <% end %>
 
@@ -174,7 +174,7 @@
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <% @play_requests.each do |play_request| %>
           <article class="relative flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40">
-            <p class="text-sm text-gray-500 dark:text-slate-400"><%= [play_request.city, play_request.sport, play_request.skill_level.presence].compact.join(" · ") %></p>
+            <p class="text-sm text-gray-500 dark:text-slate-400"><%= [play_request.city, play_request.sport, (User.skill_level_label(play_request.skill_level) if play_request.skill_level.present?)].compact.join(" · ") %></p>
             <h3 class="font-semibold text-gray-900 dark:text-slate-100"><%= link_to t("play_requests.kinds.#{play_request.kind}"), play_request_path(play_request), class: "hover:underline after:absolute after:inset-0 after:content-['']" %></h3>
             <p class="line-clamp-3 break-words text-sm text-gray-700 dark:text-slate-300"><%= play_request.description %></p>
             <div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm text-indigo-700 dark:text-indigo-300">
@@ -191,7 +191,7 @@
   <!-- Active filter summary -->
   <% active_filters = location_filter_labels %>
   <% active_filters << params[:sport]&.titleize if params[:sport].present? %>
-  <% active_filters << params[:skill_level]&.titleize if params[:skill_level].present? %>
+  <% active_filters << User.skill_level_label(params[:skill_level]) if params[:skill_level].present? %>
   <% active_filters << t("games.index.free_spots") if params[:with_spots].present? %>
   <% active_filters << t("games.index.my_games") if params[:my_games].present? %>
   <% active_filters << t("games.index.looking_for_players") if params[:looking_for_players].present? %>

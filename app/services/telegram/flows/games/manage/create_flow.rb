@@ -322,7 +322,7 @@ module Telegram
 
               when "skill_level"
                 text = build_step_text(chat_id, header, t.(:create_game_skill))
-                level_buttons = User::SKILL_LEVELS.map { |l| [ { text: l.titleize, callback_data: "game:create:skill:#{l}" } ] }
+                level_buttons = User::SKILL_LEVELS.map { |l| [ { text: User.skill_level_label(l), callback_data: "game:create:skill:#{l}" } ] }
                 buttons = level_buttons + [
                   [ { text: t.(:create_game_any_level), callback_data: "game:create:skill:any" } ],
                   [ { text: t.(:skip_btn), callback_data: "game:create:skip" } ],

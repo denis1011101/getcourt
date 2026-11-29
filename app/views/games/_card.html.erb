@@ -73,7 +73,7 @@
       <% skill_attr = %w[min_skill skill_level level].find { |a| game.respond_to?(a) && game.public_send(a).present? } %>
       <% if skill_attr %>
         <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-200">
-          <%= game.public_send(skill_attr).to_s.titleize %>
+          <%= User.skill_level_label(game.public_send(skill_attr)) %>
         </span>
       <% end %>
 

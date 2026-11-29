@@ -205,4 +205,13 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ boris, anna ], me.recent_coaches(among: [ anna, boris, gone ])
     assert_equal [ anna ], me.recent_coaches(among: [ anna, gone ])
   end
+
+  test "skill_level_label adds the NTRP range and leaves free text untouched" do
+    assert_equal "Beginner (NTRP 1.0–3.0)", User.skill_level_label("beginner")
+    assert_equal "Intermediate (NTRP 3.5–4.0)", User.skill_level_label("intermediate")
+    assert_equal "Advanced (NTRP 4.5–5.0)", User.skill_level_label("advanced")
+    assert_equal "Pro (NTRP 5.5+)", User.skill_level_label("pro")
+    assert_equal "NTRP 5.5", User.skill_level_label("NTRP 5.5")
+    assert_equal "", User.skill_level_label(nil)
+  end
 end
