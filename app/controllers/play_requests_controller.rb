@@ -43,6 +43,7 @@ class PlayRequestsController < ApplicationController
     end
 
     if @response.persisted?
+      NotifyPlayRequestResponseJob.perform_later(@response.id) if @response.previously_new_record?
       redirect_to @play_request, status: :see_other
     else
       prepare_responses

@@ -39,6 +39,18 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "request page embeds the Threads post built from the stored link only" do
+    request = PlayRequest.create!(
+      user: @publisher, kind: "partner", sport: "Tennis", city: "Moscow",
+      description: "Play?", source_url: SOURCE, published_at: Time.current
+    )
+    get play_request_path(request)
+    assert_response :success
+    page = Nokogiri::HTML(response.body)
+    assert_equal SOURCE, page.at_css("blockquote.text-post-media")["data-text-post-permalink"]
+    assert_equal 1, page.css("script[src='https://www.threads.com/embed.js']").size
+  end
+
   test "a short link starts a draft and a second message keeps that source" do
     sign_in_as(@publisher)
     source = "https://www.threads.com/share/D9fjScpyC"
@@ -68,9 +80,11 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#play-requests a[href='#{play_request_path(request)}']", "Looking for a coach"
 
     sign_in_as(@respondent)
-    2.times do
-      post respond_play_request_path(request), params: { play_request_response: { message: "I teach on weekends" } }
-      assert_redirected_to play_request_path(request)
+    assert_enqueued_jobs 1, only: NotifyPlayRequestResponseJob do
+      2.times do
+        post respond_play_request_path(request), params: { play_request_response: { message: "I teach on weekends" } }
+        assert_redirected_to play_request_path(request)
+      end
     end
     assert_equal 1, request.responses.count
     get play_request_path(request)
