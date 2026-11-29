@@ -63,6 +63,7 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal SOURCE, page.at_css("blockquote.text-post-media")["data-text-post-permalink"]
     assert_equal 1, page.css("script[src='https://www.threads.com/embed.js']").size
     assert_equal "reload", page.at_css("meta[name='turbo-visit-control']")["content"]
+    assert page.at_css("a[href='#{root_path}']"), "expected a link back to the home page"
   end
 
   test "a short link starts a draft and a second message keeps that source" do

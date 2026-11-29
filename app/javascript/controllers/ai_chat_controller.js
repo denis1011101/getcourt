@@ -99,7 +99,7 @@ export default class extends Controller {
 
   updateAttachment() {
     const screenshot = this.attachmentTarget.files[0]
-    this.attachmentLabelTarget.textContent = screenshot?.name || this.attachmentLabelValue
+    this.attachmentLabelTarget.textContent = `📎 ${screenshot?.name || this.attachmentLabelValue}`
     this.removeAttachmentTarget.classList.toggle("hidden", !screenshot)
   }
 

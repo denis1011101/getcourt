@@ -3,6 +3,7 @@
 <% content_for :head, tag.meta(name: "turbo-visit-control", content: "reload") %>
 <% manages_request = can_manage?(@play_request) %>
 <% action_classes = "inline-flex rounded-lg border border-indigo-300 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/40 dark:text-indigo-300 dark:hover:bg-indigo-500/10" %>
+<p class="mx-auto mb-3 max-w-2xl text-sm"><%= link_to "← #{t("games.show.back_to_games")}", root_path, class: "text-indigo-700 hover:underline dark:text-indigo-300" %></p>
 <article class="mx-auto max-w-2xl space-y-5 rounded-2xl border border-gray-200 bg-white p-6 dark:border-white/10 dark:bg-slate-800 dark:text-slate-100">
   <header>
     <p class="text-sm text-gray-500 dark:text-slate-400"><%= [@play_request.city, @play_request.sport, @play_request.skill_level.presence].compact.join(" · ") %></p>
@@ -18,7 +19,7 @@
       <%= link_to t("play_requests.original_post"), source_url, target: "_blank", rel: "noopener noreferrer", class: "text-indigo-700 underline dark:text-indigo-300" %>
       <%# Threads сам превращает blockquote в карточку поста; хранится только ссылка, чужой HTML не вставляем. %>
       <%= tag.blockquote class: "text-post-media", data: { text_post_permalink: source_url, text_post_version: "0" }, style: "max-width:650px;min-width:270px;margin:12px 0 0" do %>
-        <%= link_to "View on Threads", source_url, target: "_blank", rel: "noopener noreferrer" %>
+        <%= link_to "View on Threads ↗", source_url, target: "_blank", rel: "noopener noreferrer", class: "text-indigo-700 underline dark:text-indigo-300" %>
       <% end %>
       <%= content_tag :script, "", async: true, src: "https://www.threads.com/embed.js" %>
     <% end %>
