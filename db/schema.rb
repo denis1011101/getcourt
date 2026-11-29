@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_23_184247) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -388,6 +388,37 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_184247) do
     t.index ["user_id"], name: "index_participations_on_user_id"
   end
 
+  create_table "play_request_responses", force: :cascade do |t|
+    t.integer "play_request_id", null: false
+    t.integer "user_id", null: false
+    t.text "message", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["play_request_id", "user_id"], name: "index_play_request_responses_on_play_request_id_and_user_id", unique: true
+    t.index ["user_id"], name: "index_play_request_responses_on_user_id"
+  end
+
+  create_table "play_requests", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.integer "game_id"
+    t.string "kind", null: false
+    t.string "city", null: false
+    t.string "sport", null: false
+    t.string "skill_level"
+    t.text "description", null: false
+    t.string "source_url", null: false
+    t.date "proposed_date"
+    t.time "proposed_time"
+    t.string "court_name"
+    t.datetime "published_at"
+    t.datetime "closed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["game_id"], name: "index_play_requests_on_game_id", unique: true
+    t.index ["published_at"], name: "index_play_requests_on_published_at", where: "closed_at IS NULL"
+    t.index ["user_id", "source_url"], name: "index_play_requests_on_user_id_and_source_url", unique: true
+  end
+
   create_table "player_statistic_entries", force: :cascade do |t|
     t.integer "user_id", null: false
     t.integer "game_id"
@@ -700,6 +731,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_184247) do
   add_foreign_key "occurrence_settings", "users", column: "second_coach_id"
   add_foreign_key "participations", "games"
   add_foreign_key "participations", "users"
+  add_foreign_key "play_request_responses", "play_requests", on_delete: :cascade
+  add_foreign_key "play_request_responses", "users", on_delete: :cascade
+  add_foreign_key "play_requests", "games", on_delete: :nullify
+  add_foreign_key "play_requests", "users", on_delete: :cascade
   add_foreign_key "player_statistic_entries", "games"
   add_foreign_key "player_statistic_entries", "users"
   add_foreign_key "player_statistic_entries", "users", column: "actor_id"

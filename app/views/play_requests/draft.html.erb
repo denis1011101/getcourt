@@ -1,0 +1,63 @@
+<div class="p-3 text-sm text-gray-900 dark:text-slate-100">
+  <h2 class="mb-3 font-semibold"><%= t("play_requests.draft_title") %></h2>
+  <% if @play_request.errors.any? %>
+    <ul class="mb-3 space-y-1 text-red-600 dark:text-red-400" role="alert">
+      <% @play_request.errors.full_messages.each do |message| %>
+        <li><%= message %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% field_classes = "mt-1 block w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 dark:border-white/15 dark:bg-slate-800" %>
+  <%= form_with model: @play_request, class: "space-y-3" do |form| %>
+    <div>
+      <%= form.label :kind, t("play_requests.kind") %>
+      <%= form.select :kind, PlayRequest::KINDS.map { |kind| [t("play_requests.kinds.#{kind}"), kind] },
+            { include_blank: true }, required: true, class: field_classes, data: { action: "change->ai-chat#updateGameAction" } %>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <div>
+        <%= form.label :city, t("play_requests.city") %>
+        <%= form.text_field :city, required: true, maxlength: 100, class: field_classes %>
+      </div>
+      <div>
+        <%= form.label :sport, t("play_requests.sport") %>
+        <%= form.select :sport, SportCatalog::SPORTS, { include_blank: true }, required: true, class: field_classes %>
+      </div>
+    </div>
+    <div>
+      <%= form.label :skill_level, t("play_requests.skill_level") %>
+      <%= form.text_field :skill_level, maxlength: 100, class: field_classes %>
+    </div>
+    <div>
+      <%= form.label :description, t("play_requests.description") %>
+      <%= form.text_area :description, required: true, maxlength: 500, rows: 3, class: field_classes %>
+    </div>
+    <div>
+      <%= form.label :source_url, t("play_requests.source_url") %>
+      <%= form.url_field :source_url, required: true, class: field_classes %>
+    </div>
+    <details class="rounded-lg border border-gray-200 p-2 dark:border-white/15" <%= "open" if @play_request.proposed_date || @play_request.proposed_time || @play_request.court_name.present? %>>
+      <summary class="cursor-pointer"><%= t("play_requests.schedule") %></summary>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        <div>
+          <%= form.label :proposed_date, t("play_requests.date") %>
+          <%= form.date_field :proposed_date, class: field_classes %>
+        </div>
+        <div>
+          <%= form.label :proposed_time, t("play_requests.time") %>
+          <%= form.time_field :proposed_time, class: field_classes %>
+        </div>
+      </div>
+      <div class="mt-2">
+        <%= form.label :court_name, t("play_requests.court") %>
+        <%= form.text_field :court_name, maxlength: 100, class: field_classes %>
+      </div>
+    </details>
+    <div class="flex flex-wrap gap-2">
+      <%= form.button t("play_requests.publish"), class: "rounded-lg bg-indigo-600 px-3 py-2 font-semibold text-white" %>
+      <%= form.button t("play_requests.create_game"), name: "intent", value: "game",
+            class: "rounded-lg border border-indigo-400 px-3 py-2 font-semibold text-indigo-700 dark:text-indigo-300#{' hidden' unless @play_request.convertible?}" %>
+    </div>
+  <% end %>
+</div>

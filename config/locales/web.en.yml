@@ -468,6 +468,48 @@ en:
         few: "%{count} games"
         many: "%{count} games"
         other: "%{count} games"
+  play_requests:
+    home_title: Looking for a partner, coach or court
+    kinds:
+      partner: Looking for a partner
+      coach: Looking for a coach
+      court: Looking for a court
+    import: Create from post
+    import_hint: Paste a Threads link or embed code and attach a screenshot or paste the post text.
+    attach_screenshot: Attach screenshot
+    invalid_screenshot: Attach a PNG, JPEG or WebP screenshot up to 8 MB.
+    sign_in_to_import: Sign in to create a request from Threads.
+    draft_ready: Review the details before publishing.
+    draft_incomplete: Fill in the draft below, or send the post text or a screenshot for AI to read.
+    draft_title: Request from Threads
+    kind: Request type
+    city: City
+    sport: Sport
+    skill_level: Level or rating
+    description: Description
+    source_url: Threads link
+    original_post: Post on Threads
+    schedule: Proposed time and court
+    date: Date
+    time: Time
+    court: Court name
+    publish: Publish request
+    create_game: Create game
+    game_for_partners: Select “Looking for a partner” to create a game.
+    open_game: View game
+    copy_link: Copy request link
+    copy_game_link: Copy game link
+    link_copied: Link copied
+    published_by: "Posted by %{name}"
+    member: GetCourt member
+    close: Close request
+    closed: Request closed
+    responses: Responses
+    no_responses: No responses yet.
+    response_message: Message to the organizer
+    respond: Respond
+    response_saved: Your response was sent to the organizer.
+    sign_in_to_respond: Sign in to respond
   courts:
     show:
       pending_moderation: This court is under moderation.

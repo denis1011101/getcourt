@@ -1,0 +1,72 @@
+<% content_for :meta_title, "#{t("play_requests.kinds.#{@play_request.kind}")} · #{@play_request.city} | GetCourt" %>
+<% manages_request = can_manage?(@play_request) %>
+<% action_classes = "inline-flex rounded-lg border border-indigo-300 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/40 dark:text-indigo-300 dark:hover:bg-indigo-500/10" %>
+<article class="mx-auto max-w-2xl space-y-5 rounded-2xl border border-gray-200 bg-white p-6 dark:border-white/10 dark:bg-slate-800 dark:text-slate-100">
+  <header>
+    <p class="text-sm text-gray-500 dark:text-slate-400"><%= [@play_request.city, @play_request.sport, @play_request.skill_level.presence].compact.join(" · ") %></p>
+    <h1 class="mt-1 text-2xl font-bold"><%= t("play_requests.kinds.#{@play_request.kind}") %></h1>
+    <% if @play_request.published_at %>
+      <p class="mt-1 text-sm text-gray-500 dark:text-slate-400"><%= t("play_requests.published_by", name: @play_request.user.name.presence || @play_request.user.telegram_username.presence || t("play_requests.member")) %></p>
+    <% end %>
+  </header>
+
+  <div class="space-y-2 break-words">
+    <%= simple_format(h(@play_request.description), {}, sanitize: false) %>
+    <% if (source_url = PlayRequest.source_from(@play_request.source_url)) %>
+      <%= link_to t("play_requests.original_post"), source_url, target: "_blank", rel: "noopener noreferrer", class: "text-indigo-700 underline dark:text-indigo-300" %>
+    <% end %>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <% if @play_request.game %>
+      <%= link_to t("play_requests.open_game"), game_path(@play_request.game), class: action_classes %>
+    <% elsif @play_request.closed_at %>
+      <p class="text-sm text-gray-500 dark:text-slate-400"><%= t("play_requests.closed") %></p>
+    <% elsif manages_request && @play_request.convertible? %>
+      <%= link_to t("play_requests.create_game"), new_game_path(play_request_id: @play_request.id), class: action_classes %>
+    <% end %>
+    <% if @play_request.published_at %>
+      <%= button_tag t("play_requests.copy_link"), type: "button", class: action_classes,
+            data: { controller: "clipboard", action: "clipboard#copy", clipboard_text_value: play_request_url(@play_request), clipboard_success_label_value: t("play_requests.link_copied") } %>
+    <% end %>
+    <% if manages_request && @play_request.open? %>
+      <%= button_to t("play_requests.close"), close_play_request_path(@play_request), method: :patch, class: action_classes %>
+    <% end %>
+  </div>
+
+  <section id="respond" class="border-t border-gray-200 pt-4 dark:border-white/10">
+    <% if manages_request && @play_request.published_at %>
+      <h2 class="font-semibold"><%= t("play_requests.responses") %></h2>
+      <% if @responses.empty? %>
+        <p class="mt-2 text-sm text-gray-500 dark:text-slate-400"><%= t("play_requests.no_responses") %></p>
+      <% else %>
+        <ul class="mt-3 space-y-3">
+          <% @responses.each do |reply| %>
+            <li class="rounded-lg bg-gray-50 p-3 dark:bg-slate-900">
+              <%= link_to reply.user.name.presence || reply.user.telegram_username.presence || t("play_requests.member"), user_path(reply.user), class: "font-medium underline" %>
+              <% if reply.user.telegram_username.present? %>
+                <span class="ml-2"><%= link_telegram_usernames("@#{reply.user.telegram_username.delete_prefix('@')}", link_class: "text-indigo-700 underline dark:text-indigo-300") %></span>
+              <% end %>
+              <p class="mt-1 whitespace-pre-wrap break-words"><%= reply.message %></p>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    <% elsif @response&.persisted? %>
+      <p class="text-sm"><%= t("play_requests.response_saved") %></p>
+    <% elsif @play_request.open? %>
+      <% if current_user %>
+        <%= form_with scope: :play_request_response, url: respond_play_request_path(@play_request), class: "space-y-2" do |form| %>
+          <%= form.label :message, t("play_requests.response_message"), class: "block text-sm font-medium" %>
+          <% if @response&.errors&.any? %>
+            <p class="text-sm text-red-600" role="alert"><%= @response.errors.full_messages.to_sentence %></p>
+          <% end %>
+          <%= form.text_area :message, value: @response&.message, required: true, maxlength: 500, rows: 3, class: "block w-full rounded-lg border border-gray-200 px-3 py-2 dark:border-white/15 dark:bg-slate-900" %>
+          <%= form.submit t("play_requests.respond"), class: "cursor-pointer rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white" %>
+        <% end %>
+      <% else %>
+        <%= link_to t("play_requests.sign_in_to_respond"), new_session_path, class: action_classes %>
+      <% end %>
+    <% end %>
+  </section>
+</article>

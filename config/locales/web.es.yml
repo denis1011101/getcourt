@@ -472,6 +472,48 @@ es:
         few: "%{count} partidos"
         many: "%{count} partidos"
         other: "%{count} partidos"
+  play_requests:
+    home_title: Buscan compañero, entrenador o pista
+    kinds:
+      partner: Busca compañero de juego
+      coach: Busca entrenador
+      court: Busca pista
+    import: Crear desde una publicación
+    import_hint: Pega un enlace o código de inserción de Threads y adjunta una captura o pega el texto de la publicación.
+    attach_screenshot: Adjuntar captura
+    invalid_screenshot: Adjunta una captura PNG, JPEG o WebP de hasta 8 MB.
+    sign_in_to_import: Inicia sesión para crear una solicitud desde Threads.
+    draft_ready: Revisa los datos antes de publicar.
+    draft_incomplete: Rellena el borrador o envía el texto de la publicación o una captura para que la IA lo lea.
+    draft_title: Solicitud desde Threads
+    kind: Tipo de solicitud
+    city: Ciudad
+    sport: Deporte
+    skill_level: Nivel o clasificación
+    description: Descripción
+    source_url: Enlace a Threads
+    original_post: Publicación en Threads
+    schedule: Horario y pista propuestos
+    date: Fecha
+    time: Hora
+    court: Nombre de la pista
+    publish: Publicar solicitud
+    create_game: Crear partido
+    game_for_partners: Selecciona «Busca compañero de juego» para crear un partido.
+    open_game: Ver partido
+    copy_link: Copiar enlace de la solicitud
+    copy_game_link: Copiar enlace al partido
+    link_copied: Enlace copiado
+    published_by: "Publicado por %{name}"
+    member: Miembro de GetCourt
+    close: Cerrar solicitud
+    closed: Solicitud cerrada
+    responses: Respuestas
+    no_responses: Todavía no hay respuestas.
+    response_message: Mensaje al organizador
+    respond: Responder
+    response_saved: Tu respuesta se ha enviado al organizador.
+    sign_in_to_respond: Inicia sesión para responder
   courts:
     show:
       pending_moderation: Esta pista está en moderación.

@@ -6,6 +6,7 @@ class GamesController < ApplicationController
   before_action :authorize_manage_game!, only: %i[edit update destroy toggle_urgent_player_search]
   before_action :prepare_coaches, only: %i[new create edit update]
   before_action :prepare_training_blocks, only: %i[new create edit update]
+  before_action :set_play_request_for_game, only: %i[new create], if: -> { params[:play_request_id].present? }
   skip_before_action :authenticate_user!, only: %i[index show]
 
   helper_method :display_date, :display_time, :game_badges
@@ -32,6 +33,8 @@ class GamesController < ApplicationController
     if params[:country].present?
       cities_in_country = cities_for_country(params[:country])
     end
+
+    prepare_play_requests(cities_in_country)
 
     search = Games::Search.new
       .sport(params[:sport])
@@ -67,10 +70,11 @@ class GamesController < ApplicationController
   def show
     prepare_training_plan_proposals
     prepare_prebooking_slots
+    @play_request = PlayRequest.find_by(game: @game)
   end
 
   def new
-    @game = Game.new
+    @game = Game.new(@play_request ? @play_request.game_attributes : {})
   end
 
   def create
@@ -78,14 +82,16 @@ class GamesController < ApplicationController
     @game = Game.new(gp.merge(user: current_user))
     @new_training_blocks = build_inline_training_blocks
 
-    if inline_training_blocks_valid? && @game.save
+    if inline_training_blocks_valid? && save_new_game
       save_inline_training_blocks
       @game.ensure_prebookings_for_next_weeks if @game.prebooking_enabled?
       apply_training_plan
       coaches_awaiting_invitation.each { |coach| deliver_coach_invitation(coach) }
       redirect_to @game, notice: "Game was successfully created."
     else
-      @game.validate
+      return redirect_to @play_request.game, status: :see_other if @play_request&.game
+
+      @game.validate if @game.errors.empty?
       Rails.logger.warn "Game save failed: #{ @game.errors.full_messages.join('; ') }"
       render :new, status: :unprocessable_entity
     end
@@ -187,6 +193,44 @@ class GamesController < ApplicationController
   end
 
   private
+
+  def prepare_play_requests(cities_in_country)
+    requests = PlayRequest.open.order(published_at: :desc, id: :desc)
+    cities = params[:city].present? ? [ params[:city] ] : cities_in_country.to_a
+    if cities.any?
+      city_names = cities.flat_map { |city| city_aliases_for(normalized_city(city)) }.uniq
+      requests = requests.where("LOWER(city) IN (?)", city_names)
+    end
+    requests = requests.where(sport: params[:sport]) if params[:sport].present?
+    requests = requests.where(user: current_user) if params[:my_games].present? && current_user
+    @play_requests_pagy, @play_requests = pagy(requests, page_key: "requests_page", limit: 6)
+  end
+
+  def set_play_request_for_game
+    @play_request = PlayRequest.find(params[:play_request_id])
+    raise ActiveRecord::RecordNotFound unless can_manage?(@play_request)
+    return redirect_to @play_request.game, status: :see_other if @play_request.game
+
+    raise ActiveRecord::RecordNotFound unless @play_request.convertible?
+  end
+
+  def save_new_game
+    return @game.save unless @play_request
+
+    @play_request.with_lock do
+      unless @play_request.convertible?
+        @game.errors.add(:base, t("play_requests.closed"))
+        return false
+      end
+
+      @game.validate
+      @game.errors.add(:time, :blank) if @game.time.blank?
+      @game.errors.add(:court, :blank) if @game.court.nil?
+      return false if @game.errors.any? || !@game.save
+
+      @play_request.update!(game: @game, closed_at: Time.current)
+    end
+  end
 
   def prepare_coaches
     @coaches = User.not_merged.where(coach: true).order(:name)

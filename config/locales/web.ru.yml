@@ -476,6 +476,48 @@ ru:
         few: "%{count} игры"
         many: "%{count} игр"
         other: "%{count} игры"
+  play_requests:
+    home_title: Ищут партнёра, тренера или корт
+    kinds:
+      partner: Ищет партнёра
+      coach: Ищет тренера
+      court: Ищет корт
+    import: Создать из поста
+    import_hint: Вставьте ссылку или код вставки из Threads и приложите скриншот или текст поста.
+    attach_screenshot: Прикрепить скриншот
+    invalid_screenshot: Прикрепите скриншот в PNG, JPEG или WebP размером до 8 МБ.
+    sign_in_to_import: Войдите, чтобы создать запрос из Threads.
+    draft_ready: Проверьте и при необходимости поправьте детали перед публикацией.
+    draft_incomplete: Заполните черновик ниже или отправьте текст поста или скриншот для распознавания.
+    draft_title: Запрос из Threads
+    kind: Тип запроса
+    city: Город
+    sport: Вид спорта
+    skill_level: Уровень или рейтинг
+    description: Описание
+    source_url: Ссылка на Threads
+    original_post: Пост в Threads
+    schedule: Предложенное время и корт
+    date: Дата
+    time: Время
+    court: Название корта
+    publish: Опубликовать запрос
+    create_game: Создать игру
+    game_for_partners: Для создания игры выберите «Ищет партнёра».
+    open_game: Перейти к игре
+    copy_link: Скопировать ссылку на запрос
+    copy_game_link: Скопировать ссылку на игру
+    link_copied: Ссылка скопирована
+    published_by: "Опубликовал(а) %{name}"
+    member: Участник GetCourt
+    close: Закрыть запрос
+    closed: Запрос закрыт
+    responses: Отклики
+    no_responses: Откликов пока нет.
+    response_message: Сообщение организатору
+    respond: Откликнуться
+    response_saved: Ваш отклик отправлен организатору.
+    sign_in_to_respond: Войти и откликнуться
   courts:
     show:
       pending_moderation: Корт на модерации.
