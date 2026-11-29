@@ -14,6 +14,11 @@
     <%= simple_format(h(@play_request.description), {}, sanitize: false) %>
     <% if (source_url = PlayRequest.source_from(@play_request.source_url)) %>
       <%= link_to t("play_requests.original_post"), source_url, target: "_blank", rel: "noopener noreferrer", class: "text-indigo-700 underline dark:text-indigo-300" %>
+      <%# Threads сам превращает blockquote в карточку поста; хранится только ссылка, чужой HTML не вставляем. %>
+      <%= tag.blockquote class: "text-post-media", data: { text_post_permalink: source_url, text_post_version: "0" }, style: "max-width:650px;min-width:270px;margin:12px 0 0" do %>
+        <%= link_to "View on Threads", source_url, target: "_blank", rel: "noopener noreferrer" %>
+      <% end %>
+      <%= content_tag :script, "", async: true, src: "https://www.threads.com/embed.js" %>
     <% end %>
   </div>
 
