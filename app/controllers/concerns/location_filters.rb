@@ -182,6 +182,7 @@ module LocationFilters
   def prepare_location_filters(city_names)
     city_names = Array(city_names).map(&:to_s).reject(&:blank?).uniq.sort
 
+    @all_cities = city_names
     @city_country_map = city_country_map_for(city_names)
 
     @country_names_by_code = @city_country_map.values.uniq.compact.sort.each_with_object({}) do |country_code, names|
@@ -230,6 +231,6 @@ module LocationFilters
     end
 
     grouped.transform_values!(&:sort)
-    grouped.merge("" => @city_country_map.keys.sort)
+    grouped.merge("" => (@all_cities || @city_country_map.keys).sort)
   end
 end

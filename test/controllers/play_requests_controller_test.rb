@@ -171,6 +171,8 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
 
     get root_path
     assert_select "select[name='city'] option", text: "Ubud"
+    filters = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-location-filters-country-cities-value]")["data-location-filters-country-cities-value"])
+    assert_includes filters[""], "Ubud"
 
     get root_path(country: "JP")
     follow_redirect! if response.redirect?
