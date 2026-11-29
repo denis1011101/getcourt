@@ -12,7 +12,9 @@
 
   <div class="space-y-2 break-words">
     <%= simple_format(h(@play_request.description), {}, sanitize: false) %>
-    <%= link_to t("play_requests.original_post"), @play_request.source_url, target: "_blank", rel: "noopener noreferrer", class: "text-indigo-700 underline dark:text-indigo-300" %>
+    <% if (source_url = PlayRequest.source_from(@play_request.source_url)) %>
+      <%= link_to t("play_requests.original_post"), source_url, target: "_blank", rel: "noopener noreferrer", class: "text-indigo-700 underline dark:text-indigo-300" %>
+    <% end %>
   </div>
 
   <div class="flex flex-wrap items-center gap-2">
