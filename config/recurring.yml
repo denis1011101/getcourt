@@ -42,6 +42,11 @@ production:
   reset_inactive_player_statistics:
     class: ResetInactivePlayerStatisticsJob
     schedule: at 4:30am every day
+  # Запросы партнёра/тренера/корта живут сутки; с главной они пропадают сразу
+  # (scope open), а строки добирает эта задача.
+  cleanup_expired_play_requests:
+    class: CleanupExpiredPlayRequestsJob
+    schedule: every hour at minute 25
   cleanup_old_game_media:
     class: CleanupOldGameMediaJob
     schedule: at 5am every day

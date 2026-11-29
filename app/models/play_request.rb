@@ -15,7 +15,10 @@ class PlayRequest < ApplicationRecord
   validates :city, :skill_level, :court_name, length: { maximum: 100 }
   validates :description, length: { maximum: 500 }
 
-  scope :open, -> { where.not(published_at: nil).where(closed_at: nil) }
+  TTL = 1.day
+
+  scope :expired, -> { where(created_at: ...TTL.ago) }
+  scope :open, -> { where.not(published_at: nil).where(closed_at: nil).where(created_at: TTL.ago..) }
 
   def self.source_from(text)
     links = text.to_s.scan(THREADS_URL)
