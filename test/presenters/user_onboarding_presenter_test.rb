@@ -32,10 +32,14 @@ class UserOnboardingPresenterTest < ActiveSupport::TestCase
     assert_not UserOnboardingPresenter.new(user: user).visible?
   end
 
-  test "stays hidden after the user closes it" do
+  test "stays hidden after the user closes it and reappears after a week if incomplete" do
     user = User.create!(email: "dismissed-onboarding@example.com")
     user.dismiss_onboarding!
 
     assert_not UserOnboardingPresenter.new(user: user.reload).visible?
+
+    travel 8.days do
+      assert UserOnboardingPresenter.new(user: user.reload).visible?
+    end
   end
 end
