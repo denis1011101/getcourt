@@ -486,6 +486,11 @@ en:
     draft_title: Request from Threads
     kind: Request type
     city: City
+    city_hint: Pick from the list or type a new city.
+    new_city_admin_notice: "New city pending approval: %{city}"
+    approve_city: Approve city
+    city_approved: City added to the directory.
+    invalid_country: Choose a valid country.
     sport: Sport
     skill_level: Level or rating
     description: Description

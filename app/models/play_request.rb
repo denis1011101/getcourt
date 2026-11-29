@@ -23,6 +23,15 @@ class PlayRequest < ApplicationRecord
     link&.sub(%r{\Ahttps?://[^/]+}i, "https://www.threads.com")
   end
 
+  def self.known_city?(city_name)
+    raw = city_name.to_s.strip
+    normalized = City.normalize_name(raw)
+    return false if raw.blank?
+
+    LocationFilters::CITY_COUNTRY_OVERRIDES.keys.any? { |key| key.casecmp?(raw) || key.casecmp?(normalized.to_s) } ||
+      City.where("LOWER(name) IN (?)", [ raw.downcase, normalized.to_s.downcase ].uniq).exists?
+  end
+
   def open?
     published_at.present? && closed_at.nil?
   end

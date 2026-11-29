@@ -120,6 +120,7 @@ Rails.application.routes.draw do
     member do
       post :respond
       patch :close
+      post :approve_city
     end
   end
   resources :games, except: [ :index ], constraints: { id: /\d+/ } do

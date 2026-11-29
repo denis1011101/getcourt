@@ -153,6 +153,7 @@ module LocationFilters
     "Koto City" => "JP",
     "Las Condes" => "CL",
     "Montreal" => "CA",
+    "Moscow" => "RU",
     "Moskva" => "RU",
     "Nan Chang Shi" => "CN",
     "New York" => "US",

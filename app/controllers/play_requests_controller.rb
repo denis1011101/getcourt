@@ -1,13 +1,13 @@
 class PlayRequestsController < ApplicationController
   skip_before_action :authenticate_user!, only: :show
-  before_action :set_play_request, only: %i[show respond close]
+  before_action :set_play_request, only: %i[show respond close approve_city]
 
   def show
     prepare_responses
   end
 
   def create
-    @play_request = PlayRequest.new(play_request_params.merge(user: current_user))
+    @play_request = PlayRequest.new(resolved_play_request_params.merge(user: current_user))
     for_game = params[:intent] == "game"
 
     if for_game && !@play_request.convertible?
@@ -18,13 +18,15 @@ class PlayRequestsController < ApplicationController
     @play_request.published_at = Time.current unless for_game
     return render :draft, status: :unprocessable_entity unless @play_request.save
 
+    notify_new_city_if_needed(@play_request)
     redirect_to_request_or_game(for_game)
   rescue ActiveRecord::RecordNotUnique
     @play_request = PlayRequest.find_by!(user: current_user, source_url: @play_request.source_url)
     unless for_game
       @play_request.with_lock do
         if @play_request.published_at.nil? && @play_request.closed_at.nil?
-          @play_request.update!(play_request_params.merge(published_at: Time.current))
+          @play_request.update!(resolved_play_request_params.merge(published_at: Time.current))
+          notify_new_city_if_needed(@play_request)
         end
       end
     end
@@ -60,7 +62,42 @@ class PlayRequestsController < ApplicationController
     redirect_to @play_request, status: :see_other
   end
 
+  def approve_city
+    return head :forbidden unless current_user&.admin?
+
+    country_code = params[:country_code].to_s.strip.upcase
+    unless LocationFilters::COUNTRY_NAMES.key?(country_code)
+      return redirect_to @play_request, alert: t("play_requests.invalid_country"), status: :see_other
+    end
+
+    city_name = @play_request.city.to_s.strip
+    if city_name.present?
+      City.find_or_create_by!(name: city_name, country_code: country_code) do |city|
+        city.asciiname = city_name if city.respond_to?(:asciiname=)
+        city.population = 0
+      end
+    end
+
+    redirect_to @play_request, notice: t("play_requests.city_approved"), status: :see_other
+  end
+
   private
+
+  def resolved_play_request_params
+    attrs = play_request_params
+    if params[:selected_city_id].present?
+      city = City.find_by(id: params[:selected_city_id])
+      attrs = attrs.merge(city: city.canonical_name) if city
+    end
+    attrs
+  end
+
+  def notify_new_city_if_needed(play_request)
+    return unless play_request.published_at.present?
+    return if PlayRequest.known_city?(play_request.city)
+
+    Telegram::AdminNotifier.notify_new_city(play_request, base_url: request.base_url)
+  end
 
   def set_play_request
     @play_request = PlayRequest.find(params[:id])

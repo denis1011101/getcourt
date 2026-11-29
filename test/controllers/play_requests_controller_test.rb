@@ -189,6 +189,67 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     closed&.destroy
   end
 
+  test "publishing with a new city notifies admin and admin can approve it into the directory" do
+    sign_in_as(@publisher)
+    notified = []
+
+    stub_singleton(Telegram::AdminNotifier, :notify_new_city, ->(req, base_url:) { notified << [ req.city, base_url ] }) do
+      post play_requests_path, params: {
+        play_request: attributes(kind: "partner").merge(city: "NewCityville", source_url: "#{SOURCE}newcity")
+      }
+    end
+
+    req = PlayRequest.find_by!(city: "NewCityville")
+    assert_redirected_to play_request_path(req)
+    assert req.open?
+    assert_equal [ [ "NewCityville", "http://www.example.com" ] ], notified
+
+    # Non-admin does not see approve box and cannot approve
+    get play_request_path(req)
+    assert_select "[data-testid='approve-city-box']", count: 0
+    post approve_city_play_request_path(req), params: { country_code: "RU" }
+    assert_response :forbidden
+
+    # Admin sees approve box and approves the city
+    admin = User.create!(email: "city-admin@example.com", name: "Admin", admin: true)
+    sign_in_as(admin)
+    get play_request_path(req)
+    assert_select "[data-testid='approve-city-box']"
+
+    assert_difference("City.count", 1) do
+      post approve_city_play_request_path(req), params: { country_code: "RU" }
+    end
+    assert_redirected_to play_request_path(req)
+    assert PlayRequest.known_city?("NewCityville")
+
+    get play_request_path(req)
+    assert_select "[data-testid='approve-city-box']", count: 0
+
+    get root_path
+    assert_select "select[name='country'] option", text: "Russia"
+    assert_select "select[name='city'] option", text: "NewCityville"
+  ensure
+    City.where(name: "NewCityville").delete_all
+    admin&.destroy
+  end
+
+  test "publishing with selected_city_id uses canonical city name and skips admin notification" do
+    city = City.create!(name: "Sankt-Peterburg", country_code: "RU", population: 5_000_000)
+    sign_in_as(@publisher)
+
+    stub_singleton(Telegram::AdminNotifier, :notify_new_city, ->(*, **) { raise "should not notify for known city" }) do
+      post play_requests_path, params: {
+        selected_city_id: city.id,
+        play_request: attributes(kind: "partner").merge(city: "Saint Petersburg", source_url: "#{SOURCE}knowncity")
+      }
+    end
+
+    req = PlayRequest.find_by!(source_url: "#{SOURCE}knowncity")
+    assert_equal city.canonical_name, req.city
+  ensure
+    city&.destroy
+  end
+
   private
 
   def sign_in_as(user)

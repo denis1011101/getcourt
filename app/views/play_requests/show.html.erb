@@ -42,6 +42,19 @@
     <% end %>
   </div>
 
+  <% if current_user&.admin? && !PlayRequest.known_city?(@play_request.city) %>
+    <div class="rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-sm dark:border-amber-500/40 dark:bg-amber-500/10" data-testid="approve-city-box">
+      <p class="font-medium text-amber-900 dark:text-amber-200"><%= t("play_requests.new_city_admin_notice", city: @play_request.city) %></p>
+      <%= form_with url: approve_city_play_request_path(@play_request), method: :post, class: "mt-2 flex flex-wrap items-center gap-2" do |f| %>
+        <%= f.select :country_code, LocationFilters::COUNTRY_NAMES.sort_by(&:last).map { |code, name| [name, code] },
+              { include_blank: t("shared.location_filters.any_country") },
+              required: true,
+              class: "rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm dark:border-white/15 dark:bg-slate-900 dark:text-slate-100" %>
+        <%= f.submit t("play_requests.approve_city"), class: "cursor-pointer rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700" %>
+      <% end %>
+    </div>
+  <% end %>
+
   <section id="respond" class="border-t border-gray-200 pt-4 dark:border-white/10">
     <% if manages_request && @play_request.published_at %>
       <h2 class="font-semibold"><%= t("play_requests.responses") %></h2>

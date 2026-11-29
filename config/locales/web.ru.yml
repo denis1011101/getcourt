@@ -494,6 +494,11 @@ ru:
     draft_title: Запрос из Threads
     kind: Тип запроса
     city: Город
+    city_hint: Выберите из списка или введите новый город.
+    new_city_admin_notice: "Новый город ждёт подтверждения: %{city}"
+    approve_city: Подтвердить город
+    city_approved: Город добавлен в справочник.
+    invalid_country: Выберите страну из списка.
     sport: Вид спорта
     skill_level: Уровень или рейтинг
     description: Описание

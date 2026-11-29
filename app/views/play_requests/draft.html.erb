@@ -16,9 +16,23 @@
             { include_blank: true }, required: true, class: field_classes, data: { action: "change->ai-chat#updateGameAction" } %>
     </div>
     <div class="grid grid-cols-2 gap-2">
-      <div>
+      <div data-controller="city-picker"
+           data-city-picker-url-value="<%= city_search_account_path %>"
+           data-city-picker-searching-value="<%= t("users.profile.city_searching") %>"
+           data-city-picker-no-matches-value="<%= t("users.profile.no_city_matches") %>"
+           data-city-picker-error-value="<%= t("users.profile.city_search_error") %>">
         <%= form.label :city, t("play_requests.city") %>
-        <%= form.text_field :city, required: true, maxlength: 100, class: field_classes %>
+        <%= hidden_field_tag :selected_city_id, nil, data: { city_picker_target: "cityId" } %>
+        <%= hidden_field_tag :clear_city, nil, data: { city_picker_target: "clearFlag" } %>
+        <div class="relative">
+          <%= form.text_field :city, required: true, maxlength: 100, autocomplete: "off",
+                placeholder: t("users.profile.city_placeholder"),
+                data: { city_picker_target: "input", action: "input->city-picker#search focus->city-picker#reopen" },
+                class: field_classes %>
+          <div data-city-picker-target="results"
+               class="hidden absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow dark:border-white/15 dark:bg-slate-700"></div>
+        </div>
+        <p class="mt-1 text-[11px] text-gray-500 dark:text-slate-400"><%= t("play_requests.city_hint") %></p>
       </div>
       <div>
         <%= form.label :sport, t("play_requests.sport") %>
