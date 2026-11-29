@@ -462,6 +462,7 @@ en:
       quick_coach_message: Find me a coach
       quick_record: "\U0001F4DD Record result"
       placeholder: Ask me anything...
+      menu: "← Menu"
       connection_error: Connection error. Try again.
     index:
       count:

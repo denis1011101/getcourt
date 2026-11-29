@@ -470,6 +470,7 @@ ru:
       quick_coach_message: Найди мне тренера
       quick_record: "\U0001F4DD Записать результат"
       placeholder: Спросите что угодно...
+      menu: "← Меню"
       connection_error: Ошибка соединения. Попробуйте снова.
     index:
       count:

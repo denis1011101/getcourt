@@ -466,6 +466,7 @@ es:
       quick_coach_message: Búscame un entrenador
       quick_record: "\U0001F4DD Registrar resultado"
       placeholder: Pregúntame lo que quieras...
+      menu: "← Menú"
       connection_error: Error de conexión. Inténtalo de nuevo.
     index:
       count:

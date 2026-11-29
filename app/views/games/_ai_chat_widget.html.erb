@@ -134,6 +134,7 @@ Score: 6:2 6:3"
       </button>
       </div>
       <div class="flex min-w-0 items-center gap-3 text-xs text-indigo-700 dark:text-indigo-300">
+        <button type="button" data-ai-chat-target="menuButton" data-action="ai-chat#resetToMenu" class="hidden shrink-0 cursor-pointer underline"><%= t("games.ai_chat.menu") %></button>
         <% if user_signed_in? %>
           <label class="min-w-0 cursor-pointer focus-within:underline hover:underline">
             <input type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" data-ai-chat-target="attachment" data-action="change->ai-chat#updateAttachment">
