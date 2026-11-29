@@ -478,8 +478,8 @@ es:
       partner: Busca compañero de juego
       coach: Busca entrenador
       court: Busca pista
-    import: Crear desde una publicación
-    import_hint: Pega un enlace o código de inserción de Threads y adjunta una captura o pega el texto de la publicación.
+    import: "\U0001F9F5 Compartir una búsqueda de Threads"
+    import_hint: Comparte la publicación de alguien que busca compañero, entrenador o pista. Pega el enlace o código de inserción de Threads y adjunta una captura o el texto de la publicación.
     attach_screenshot: Adjuntar captura
     invalid_screenshot: Adjunta una captura PNG, JPEG o WebP de hasta 8 MB.
     sign_in_to_import: Inicia sesión para crear una solicitud desde Threads.

@@ -77,6 +77,7 @@ export default class extends Controller {
   }
 
   startImport() {
+    if (this.hasQuickRepliesTarget) this.quickRepliesTarget.classList.add("hidden")
     this.importing = true
     this.draftSourceUrl = null
     this.appendMessage("assistant", this.importHintValue)
