@@ -70,11 +70,13 @@ class PlayRequestsController < ApplicationController
       return redirect_to @play_request, alert: t("play_requests.invalid_country"), status: :see_other
     end
 
-    city_name = @play_request.city.to_s.strip
-    if city_name.present?
-      City.find_or_create_by!(name: city_name, country_code: country_code) do |city|
-        city.asciiname = city_name if city.respond_to?(:asciiname=)
-        city.population = 0
+    @play_request.with_lock do
+      unless @play_request.known_city?
+        city = City.find_or_create_by!(name: @play_request.city, country_code: country_code) do |entry|
+          entry.asciiname = City.fold_name(@play_request.city)
+          entry.population = 0
+        end
+        @play_request.update!(city_record: city)
       end
     end
 
@@ -84,17 +86,14 @@ class PlayRequestsController < ApplicationController
   private
 
   def resolved_play_request_params
-    attrs = play_request_params
-    if params[:selected_city_id].present?
-      city = City.find_by(id: params[:selected_city_id])
-      attrs = attrs.merge(city: city.canonical_name) if city
-    end
-    attrs
+    city = City.find_by(id: params[:selected_city_id]) if params[:selected_city_id].present?
+    attrs = play_request_params.merge(city_record: city)
+    city ? attrs.merge(city: city.canonical_name) : attrs
   end
 
   def notify_new_city_if_needed(play_request)
     return unless play_request.published_at.present?
-    return if PlayRequest.known_city?(play_request.city)
+    return if play_request.known_city?
 
     Telegram::AdminNotifier.notify_new_city(play_request, base_url: request.base_url)
   end

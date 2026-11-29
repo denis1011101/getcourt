@@ -620,6 +620,36 @@ class GamesControllerTest < ActionDispatch::IntegrationTest
     City.where(id: city_ids).delete_all if city_ids
   end
 
+  test "country with no games never shows another country's urgent games" do
+    Court.create!(name: "Oslo Court", city_name: "Oslo", country_code: "NO", moderation_status: "approved")
+    lisbon = Court.create!(name: "Lisbon Court", city_name: "Lisbon", country_code: "PT", moderation_status: "approved")
+    urgent = Game.create!(user: users(:one), court: lisbon, date: Date.tomorrow, time: "18:00", urgent_player_search: true)
+
+    get games_browse_path(country_slug: "norway", looking_for_players: "1")
+    assert_response :success
+    assert_empty assigns(:games)
+    assert_select "select[name='country'] option[value='NO'][selected]"
+
+    get games_browse_path(country_slug: "portugal", looking_for_players: "1")
+    assert_response :success
+    assert_equal [ urgent ], assigns(:games).to_a
+  end
+
+  test "country and city filters distinguish courts in namesake cities" do
+    canada = Court.create!(name: "London Canada Court", city_name: "London", country_code: "CA", moderation_status: "approved")
+    united_kingdom = Court.create!(name: "London UK Court", city_name: "London", country_code: "GB", moderation_status: "approved")
+    canadian_game = Game.create!(user: users(:one), court: canada, date: Date.tomorrow)
+    british_game = Game.create!(user: users(:one), court: united_kingdom, date: Date.tomorrow)
+
+    get games_browse_path(country_slug: "canada", city_slug: "london")
+    assert_response :success
+    assert_equal [ canadian_game ], assigns(:games).to_a
+
+    get games_browse_path(country_slug: "united-kingdom", city_slug: "london")
+    assert_response :success
+    assert_equal [ british_game ], assigns(:games).to_a
+  end
+
   test "index renders english country names for georgia and monaco in filters" do
     city_ids = []
     city_ids << City.create!(name: "Tbilisi", country_code: "GE", population: 1_100_000).id

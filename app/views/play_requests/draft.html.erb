@@ -22,7 +22,7 @@
            data-city-picker-no-matches-value="<%= t("users.profile.no_city_matches") %>"
            data-city-picker-error-value="<%= t("users.profile.city_search_error") %>">
         <%= form.label :city, t("play_requests.city") %>
-        <%= hidden_field_tag :selected_city_id, nil, data: { city_picker_target: "cityId" } %>
+        <%= hidden_field_tag :selected_city_id, @play_request.city_id, data: { city_picker_target: "cityId" } %>
         <%= hidden_field_tag :clear_city, nil, data: { city_picker_target: "clearFlag" } %>
         <div class="relative">
           <%= form.text_field :city, required: true, maxlength: 100, autocomplete: "off",

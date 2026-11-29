@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_130000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -414,6 +414,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.datetime "closed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "city_id"
+    t.index ["city_id"], name: "index_play_requests_on_city_id"
     t.index ["game_id"], name: "index_play_requests_on_game_id", unique: true
     t.index ["published_at"], name: "index_play_requests_on_published_at", where: "closed_at IS NULL"
     t.index ["user_id", "source_url"], name: "index_play_requests_on_user_id_and_source_url", unique: true
@@ -733,6 +735,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   add_foreign_key "participations", "users"
   add_foreign_key "play_request_responses", "play_requests", on_delete: :cascade
   add_foreign_key "play_request_responses", "users", on_delete: :cascade
+  add_foreign_key "play_requests", "cities", on_delete: :nullify
   add_foreign_key "play_requests", "games", on_delete: :nullify
   add_foreign_key "play_requests", "users", on_delete: :cascade
   add_foreign_key "player_statistic_entries", "games"

@@ -180,13 +180,13 @@ module LocationFilters
 
   private
 
-  def prepare_location_filters(city_names)
+  def prepare_location_filters(city_names, cities_by_country: nil)
     city_names = Array(city_names).map(&:to_s).reject(&:blank?).uniq.sort
-
     @all_cities = city_names
-    @city_country_map = city_country_map_for(city_names)
+    cities_by_country ||= city_country_map_for(city_names).group_by(&:last).transform_values { |pairs| pairs.map(&:first) }
+    @filter_cities_by_country = cities_by_country.transform_values { |names| names.uniq.sort }
 
-    @country_names_by_code = @city_country_map.values.uniq.compact.sort.each_with_object({}) do |country_code, names|
+    @country_names_by_code = @filter_cities_by_country.keys.compact.sort.each_with_object({}) do |country_code, names|
       names[country_code] = country_name_for(country_code)
     end
     @countries = @country_names_by_code.map { |country_code, country_name| [ country_name, country_code ] }.sort_by(&:first)
@@ -203,7 +203,7 @@ module LocationFilters
   end
 
   def cities_for_country(country_code)
-    @city_country_map.select { |_, code| code == country_code }.keys.sort
+    @filter_cities_by_country.fetch(country_code, [])
   end
 
   def country_name_for(country_code)
@@ -226,12 +226,6 @@ module LocationFilters
   end
 
   def country_cities_map_for_select
-    grouped = @city_country_map.each_with_object({}) do |(city_name, country_code), memo|
-      memo[country_code] ||= []
-      memo[country_code] << city_name
-    end
-
-    grouped.transform_values!(&:sort)
-    grouped.merge("" => (@all_cities || @city_country_map.keys).sort)
+    @filter_cities_by_country.merge("" => @all_cities)
   end
 end

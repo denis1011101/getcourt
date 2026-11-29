@@ -171,17 +171,12 @@ class CourtsControllerTest < ActionDispatch::IntegrationTest
     kazan  = Court.create!(name: "Kazan Court",  city_name: "Kazan",  moderation_status: "approved", approved_at: Time.current)
 
     get courts_url, params: { city: "Moscow" }
+    assert_redirected_to courts_browse_path(country_slug: "russia", city_slug: "moscow")
+    follow_redirect!
+    assert_response :success
 
     assert_includes     assigns(:courts), moscow
     assert_not_includes assigns(:courts), kazan
-  end
-
-  test "city filter excludes courts from other cities" do
-    other = Court.create!(name: "Other Court", city_name: "Kazan", moderation_status: "approved", approved_at: Time.current)
-
-    get courts_url, params: { city: "Moscow" }
-
-    assert_not_includes assigns(:courts), other
   end
 
   test "city filter still paginates" do
@@ -190,10 +185,13 @@ class CourtsControllerTest < ActionDispatch::IntegrationTest
       created_ids << Court.create!(name: "Moscow Court #{i}", city_name: "Moscow", moderation_status: "approved", approved_at: Time.current).id
     end
 
-    get courts_url, params: { city: "Moscow" }
+    get courts_url, params: { city: "Moscow", page: 2 }
+    assert_redirected_to courts_browse_path(country_slug: "russia", city_slug: "moscow", page: 2)
+    follow_redirect!
 
     assert_response :success
-    assert_not_nil assigns(:pagy)
+    assert_equal 2, assigns(:pagy).page
+    assert_not_empty assigns(:courts)
     assert assigns(:courts).all? { |court| court.city_name == "Moscow" }
   ensure
     Court.where(id: created_ids).delete_all if created_ids
