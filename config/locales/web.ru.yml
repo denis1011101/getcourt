@@ -479,7 +479,7 @@ ru:
         many: "%{count} игр"
         other: "%{count} игры"
   play_requests:
-    home_title: Ищут партнёра, тренера или корт, либо предлагают слот
+    threads_label: Поиск в Threads
     kinds:
       partner: Ищет партнёра
       coach: Ищет тренера
@@ -755,6 +755,9 @@ ru:
     location_filters:
       any_country: Любая страна
       any_city: Любой город
+      clear_country: Сбросить страну
+      clear_city: Сбросить город
+      reset_filters: Сбросить фильтры
     moment_logo_alt: Moment · кальянная
   geocoding:
     quota_exceeded: 'Дневная квота геокодирования Google исчерпана (лимит: %{limit}).
