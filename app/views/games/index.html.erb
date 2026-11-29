@@ -168,6 +168,26 @@
     </div>
   </div>
 
+  <% if @play_requests.any? %>
+    <section id="play-requests" class="mb-8">
+      <h2 class="mb-3 text-xl font-semibold text-gray-900 dark:text-slate-100"><%= t("play_requests.home_title") %></h2>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <% @play_requests.each do |play_request| %>
+          <article class="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-slate-800">
+            <p class="text-sm text-gray-500 dark:text-slate-400"><%= [play_request.city, play_request.sport, play_request.skill_level.presence].compact.join(" · ") %></p>
+            <h3 class="font-semibold text-gray-900 dark:text-slate-100"><%= link_to t("play_requests.kinds.#{play_request.kind}"), play_request_path(play_request), class: "hover:underline" %></h3>
+            <p class="line-clamp-3 break-words text-sm text-gray-700 dark:text-slate-300"><%= play_request.description %></p>
+            <div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm text-indigo-700 dark:text-indigo-300">
+              <%= link_to t(can_manage?(play_request) ? "play_requests.responses" : "play_requests.respond"), play_request_path(play_request, anchor: "respond"), class: "font-semibold hover:underline" %>
+              <%= link_to t("play_requests.original_post"), play_request.source_url, target: "_blank", rel: "noopener noreferrer", class: "hover:underline" %>
+            </div>
+          </article>
+        <% end %>
+      </div>
+      <%= render "shared/pagy", pagy: @play_requests_pagy %>
+    </section>
+  <% end %>
+
   <!-- Active filter summary -->
   <% active_filters = location_filter_labels %>
   <% active_filters << params[:sport]&.titleize if params[:sport].present? %>

@@ -1,11 +1,13 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["panel", "input", "messages", "button", "spinner", "quickReplies"]
+  static targets = ["panel", "input", "messages", "button", "spinner", "quickReplies", "attachment", "attachmentLabel", "removeAttachment"]
   static values = {
     url: String,
     open: { type: Boolean, default: false },
-    connectionError: String
+    connectionError: String,
+    importHint: String,
+    attachmentLabel: String
   }
 
   toggle() {
@@ -26,32 +28,97 @@ export default class extends Controller {
 
   async send(event) {
     event.preventDefault()
-    const message = this.inputTarget.value.trim()
-    if (!message) return
+    if (this.inputTarget.disabled) return
 
-    this.inputTarget.value = ""
+    const message = this.inputTarget.value.trim()
+    const screenshot = this.hasAttachmentTarget ? this.attachmentTarget.files[0] : null
+    if (!message && !screenshot) return
+
+    const body = new FormData()
+    body.append("message", message)
+    if (screenshot) body.append("screenshot", screenshot)
+    if (this.importing) body.append("import_post", "1")
+    if ((screenshot || this.importing) && this.draftSourceUrl) body.append("draft_source_url", this.draftSourceUrl)
+
     this.inputTarget.disabled = true
+    if (this.hasAttachmentTarget) this.attachmentTarget.disabled = true
     this.spinnerTarget.classList.remove("hidden")
-    this.appendMessage("user", message)
+    const displayMessage = /<blockquote\b/i.test(message)
+      ? message.match(/https?:\/\/(?:www\.)?threads\.(?:com|net)\/[^\s"'<>]+/i)?.[0] || message.slice(0, 200)
+      : message
+    this.appendMessage("user", [displayMessage, screenshot?.name].filter(Boolean).join("\n"))
 
     try {
       const response = await fetch(this.urlValue, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
+          "Accept": "application/json",
           "X-CSRF-Token": document.querySelector("meta[name='csrf-token']")?.content
         },
-        body: JSON.stringify({ message })
+        body
       })
       const data = await response.json()
-      this.appendMessage("assistant", data.reply || data.error || "Error", data.reply_html)
+      this.appendMessage("assistant", data.reply || data.error || this.connectionErrorValue, data.reply_html)
+      if (data.draft_html) this.appendDraft(data.draft_html)
+      if (response.ok) {
+        this.inputTarget.value = ""
+        this.importing = data.needs_details === true
+        this.draftSourceUrl = data.source_url
+        if (this.hasAttachmentTarget) this.removeAttachment()
+      }
     } catch {
       this.appendMessage("assistant", this.connectionErrorValue)
     } finally {
       this.inputTarget.disabled = false
+      if (this.hasAttachmentTarget) this.attachmentTarget.disabled = false
       this.spinnerTarget.classList.add("hidden")
       this.inputTarget.focus()
     }
+  }
+
+  startImport() {
+    this.importing = true
+    this.draftSourceUrl = null
+    this.appendMessage("assistant", this.importHintValue)
+    this.inputTarget.focus()
+  }
+
+  pasteScreenshot(event) {
+    if (!this.hasAttachmentTarget || this.attachmentTarget.disabled) return
+
+    const screenshot = Array.from(event.clipboardData?.files || []).find(file => file.type.startsWith("image/"))
+    if (!screenshot) return
+
+    event.preventDefault()
+    const transfer = new DataTransfer()
+    transfer.items.add(screenshot)
+    this.attachmentTarget.files = transfer.files
+    this.updateAttachment()
+  }
+
+  updateAttachment() {
+    const screenshot = this.attachmentTarget.files[0]
+    this.attachmentLabelTarget.textContent = screenshot?.name || this.attachmentLabelValue
+    this.removeAttachmentTarget.classList.toggle("hidden", !screenshot)
+  }
+
+  removeAttachment() {
+    this.attachmentTarget.value = ""
+    this.updateAttachment()
+  }
+
+  appendDraft(html) {
+    this.messagesTarget.querySelector("[data-play-request-draft]")?.remove()
+    const draft = document.createElement("div")
+    draft.dataset.playRequestDraft = ""
+    draft.className = "rounded-xl bg-white dark:bg-slate-800"
+    draft.innerHTML = html
+    this.messagesTarget.appendChild(draft)
+    this.messagesTarget.scrollTop = draft.offsetTop
+  }
+
+  updateGameAction(event) {
+    event.target.form.querySelector("button[value='game']")?.classList.toggle("hidden", event.target.value !== "partner")
   }
 
   quickSend(event) {
@@ -61,6 +128,7 @@ export default class extends Controller {
       this.quickRepliesTarget.classList.add("hidden")
     }
     this.inputTarget.value = message
+    this.importing = false
     this.inputTarget.focus()
     if (event.params.mode === "insert") return
     this.send(event)

@@ -1,0 +1,153 @@
+require "test_helper"
+
+class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
+  SOURCE = "https://www.threads.com/@player/post/abc123"
+
+  setup do
+    @publisher = User.create!(email: "threads-publisher@example.com", name: "Publisher")
+    @respondent = User.create!(email: "threads-coach@example.com", name: "Coach")
+  end
+
+  test "a screenshot and embed produce an editable coach request without publishing it" do
+    sign_in_as(@publisher)
+    Tempfile.create([ "threads", ".png" ]) do |image|
+      image.binmode
+      image.write("\x89PNG\r\n\x1A\n".b)
+      image.flush
+      upload = Rack::Test::UploadedFile.new(image.path, "image/png")
+      extractor = Object.new
+      extractor.define_singleton_method(:call) do |message:, screenshot:|
+        raise "Missing image or embed" unless screenshot && message.include?(SOURCE)
+
+        { kind: "coach", city: "Moscow", sport: "Tennis", description: "Looking for lessons" }
+      end
+
+      assert_no_difference("PlayRequest.count") do
+        stub_singleton(Ai::ThreadsPostDraft, :new, -> { extractor }) do
+          post ai_chat_path, params: {
+            message: %(<blockquote data-text-post-permalink="#{SOURCE}">View on Threads</blockquote>),
+            screenshot: upload
+          }, headers: { "Accept" => "application/json" }
+        end
+      end
+
+      assert_response :success
+      draft = Nokogiri::HTML.fragment(response.parsed_body.fetch("draft_html"))
+      assert_equal "coach", draft.at_css("option[selected]")["value"]
+      assert_equal SOURCE, draft.at_css("input[name='play_request[source_url]']")["value"]
+      assert_nil draft.at_css("script")
+    end
+  end
+
+  test "a short link starts a draft and a second message keeps that source" do
+    sign_in_as(@publisher)
+    source = "https://www.threads.com/share/D9fjScpyC"
+    post ai_chat_path, params: { message: source }, as: :json
+    assert_response :success
+    assert_equal source, response.parsed_body["source_url"]
+    assert_equal true, response.parsed_body["needs_details"]
+
+    extractor = Object.new
+    extractor.define_singleton_method(:call) { |**| { kind: "partner", city: "Ubud", sport: "Tennis" } }
+    stub_singleton(Ai::ThreadsPostDraft, :new, -> { extractor }) do
+      post ai_chat_path, params: { message: "Looking for a partner in Ubud", import_post: "1", draft_source_url: source }, as: :json
+    end
+    assert_response :success
+    assert_equal source, response.parsed_body["source_url"]
+    assert_equal false, response.parsed_body["needs_details"]
+  end
+
+  test "published coach request is visible on the home page and receives a private response" do
+    sign_in_as(@publisher)
+    post play_requests_path, params: { play_request: attributes(kind: "coach") }
+    request = PlayRequest.find_by!(user: @publisher, source_url: SOURCE)
+    assert_redirected_to play_request_path(request)
+
+    get root_path
+    assert_select "#play-requests a[href='#{SOURCE}']", "Post on Threads"
+    assert_select "#play-requests a[href='#{play_request_path(request)}']", "Looking for a coach"
+
+    sign_in_as(@respondent)
+    2.times do
+      post respond_play_request_path(request), params: { play_request_response: { message: "I teach on weekends" } }
+      assert_redirected_to play_request_path(request)
+    end
+    assert_equal 1, request.responses.count
+    get play_request_path(request)
+    assert_includes response.body, "Your response was sent"
+    assert_not_includes response.body, "I teach on weekends"
+
+    sign_in_as(@publisher)
+    get play_request_path(request)
+    assert_includes response.body, "I teach on weekends"
+    patch close_play_request_path(request)
+    assert_redirected_to play_request_path(request)
+    get root_path
+    assert_select "#play-requests", count: 0
+  end
+
+  test "a published partner request points to the game created from it" do
+    sign_in_as(@publisher)
+    post play_requests_path, params: { play_request: attributes(kind: "partner") }
+    request = PlayRequest.find_by!(user: @publisher, source_url: SOURCE)
+    get new_game_path(play_request_id: request.id)
+    assert_response :success
+    assert_select "input[name='play_request_id'][value='#{request.id}']"
+    assert_select "input[name='game[urgent_player_search]'][checked]"
+
+    post games_path, params: { play_request_id: request.id, game: { date: Date.tomorrow } }
+    assert_response :unprocessable_entity
+    assert request.reload.open?
+
+    assert_difference("Game.count", 1) do
+      2.times do
+        post games_path, params: {
+          play_request_id: request.id,
+          game: { date: Date.tomorrow, time: "18:00", court_id: courts(:one).id, urgent_player_search: "1" }
+        }
+        assert_redirected_to game_path(request.reload.game)
+      end
+    end
+    assert_not request.open?
+    get play_request_path(request)
+    assert_select "a[href='#{game_path(request.game)}']", "View game"
+    get game_path(request.game)
+    assert_select "[data-testid='game-comment'] a[href='#{SOURCE}']"
+  end
+
+  test "choosing to create a game keeps the source private until the game is saved" do
+    sign_in_as(@publisher)
+    post play_requests_path, params: { play_request: attributes(kind: "partner"), intent: "game" }
+    request = PlayRequest.find_by!(user: @publisher, source_url: SOURCE)
+    assert_redirected_to new_game_path(play_request_id: request.id)
+    assert_nil request.published_at
+
+    sign_in_as(@respondent)
+    get play_request_path(request)
+    assert_response :not_found
+    get new_game_path(play_request_id: request.id)
+    assert_response :not_found
+  end
+
+  test "homepage requests follow the city and sport filters" do
+    moscow = PlayRequest.create!(attributes(kind: "coach").merge(user: @publisher, published_at: Time.current))
+    ubud = PlayRequest.create!(attributes(kind: "court").merge(user: @respondent, city: "Ubud", published_at: Time.current))
+    get root_path(city: "Moscow")
+    follow_redirect! if response.redirect?
+    assert_select "#play-requests a[href='#{play_request_path(moscow)}']"
+    assert_select "#play-requests a[href='#{play_request_path(ubud)}']", count: 0
+
+    get root_path(sport: "Padel")
+    assert_select "#play-requests", count: 0
+  end
+
+  private
+
+  def sign_in_as(user)
+    post session_path, params: { email: user.email }
+  end
+
+  def attributes(kind:)
+    { kind: kind, city: "Moscow", sport: "Tennis", description: "Available on weekends", source_url: "#{SOURCE}?x=1" }
+  end
+end

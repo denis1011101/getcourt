@@ -116,6 +116,12 @@ Rails.application.routes.draw do
       constraints: { country_slug: /[a-z][a-z0-9-]*/, city_slug: /[a-z0-9-]+/ }
   resources :events, only: [ :show ], constraints: { id: /[a-z0-9-]+/ }
   root "games#index"
+  resources :play_requests, only: %i[create show] do
+    member do
+      post :respond
+      patch :close
+    end
+  end
   resources :games, except: [ :index ], constraints: { id: /\d+/ } do
     resource :weather, only: :show
     resource :scoreboard, only: %i[show create edit update], controller: "game_scoreboards" do
