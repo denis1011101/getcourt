@@ -38,6 +38,8 @@ module TennisLife
           end
         when "upcoming_game", "urgent_search"
           index_records(Game.includes(:court, :user, :participations).where(id: ids))
+        when "play_request"
+          index_records(PlayRequest.open.where(id: ids))
         when "tournament"
           index_records(Tournament.includes(:user, :tournament_participants).where(id: ids))
         when "featured_match"

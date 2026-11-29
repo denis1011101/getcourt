@@ -1,0 +1,17 @@
+<% play_request = card.record %>
+
+<div class="relative p-4">
+  <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600 dark:text-indigo-300">
+    <%= link_to t("play_requests.kinds.#{play_request.kind}"), play_request_path(play_request), class: "after:absolute after:inset-0 after:content-['']" %>
+  </p>
+  <p class="mt-1 text-sm text-gray-500 dark:text-slate-400">
+    <%= [play_request.city, play_request.sport, (User.skill_level_label(play_request.skill_level) if play_request.skill_level.present?)].compact.join(" · ") %>
+  </p>
+  <p class="mt-2 text-sm text-gray-700 dark:text-slate-300"><%= truncate(play_request.description.squish, length: 160) %></p>
+  <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-indigo-600 dark:text-indigo-400">
+    <%= link_to t("play_requests.respond"), play_request_path(play_request, anchor: "respond"), class: "relative z-10 font-medium hover:underline" %>
+    <% if (source_url = PlayRequest.source_from(play_request.source_url)) %>
+      <%= link_to "#{t("play_requests.original_post")} ↗", source_url, target: "_blank", rel: "noopener noreferrer", class: "relative z-10 hover:underline" %>
+    <% end %>
+  </div>
+</div>
