@@ -596,7 +596,7 @@ ru:
     onboarding:
       title: Настройте GetCourt под себя
       description: Несколько шагов — и игры будут показываться те, что рядом и по вам.
-      dismiss: Скрыть
+      dismiss: Пропустить
       progress: "%{done} из %{total}"
       items:
         city:

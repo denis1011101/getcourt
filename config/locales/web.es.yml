@@ -592,7 +592,7 @@ es:
     onboarding:
       title: Configura tu GetCourt
       description: Unos pasos y verás los partidos que te quedan cerca y a tu nivel.
-      dismiss: Ocultar
+      dismiss: Omitir
       progress: "%{done} de %{total}"
       items:
         city:

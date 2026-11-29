@@ -588,7 +588,7 @@ en:
     onboarding:
       title: Set up your GetCourt
       description: A few steps and the games you see will match where and how you play.
-      dismiss: Hide
+      dismiss: Skip
       progress: "%{done} of %{total} done"
       items:
         city:
