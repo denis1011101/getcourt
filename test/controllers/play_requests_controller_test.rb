@@ -168,6 +168,13 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
 
     get root_path(sport: "Padel")
     assert_select "#play-requests", count: 0
+
+    get root_path
+    assert_select "select[name='city'] option", text: "Ubud"
+
+    get root_path(country: "JP")
+    follow_redirect! if response.redirect?
+    assert_select "#play-requests", count: 0
   end
 
   private

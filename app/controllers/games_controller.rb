@@ -16,7 +16,8 @@ class GamesController < ApplicationController
     @sports = SportCatalog::SPORTS
     @skill_levels = Game.where.not(skill_level: [ nil, "" ]).distinct.order(:skill_level).pluck(:skill_level)
 
-    court_city_names = Court.where.not(city_name: [ nil, "" ]).distinct.pluck(:city_name)
+    court_city_names = Court.where.not(city_name: [ nil, "" ]).distinct.pluck(:city_name) +
+                       PlayRequest.open.where.not(city: [ nil, "" ]).distinct.pluck(:city)
     city_country_map = city_country_map_for(court_city_names)
     normalize_location_params!(city_country_map)
 
@@ -196,12 +197,20 @@ class GamesController < ApplicationController
 
   def prepare_play_requests(cities_in_country)
     requests = PlayRequest.open.order(published_at: :desc, id: :desc)
-    cities = params[:city].present? ? [ params[:city] ] : cities_in_country.to_a
-    if cities.any?
-      city_names = cities.flat_map { |city| city_aliases_for(normalized_city(city)) }.uniq
+    if params[:city].present?
+      city_names = city_aliases_for(normalized_city(params[:city]))
       requests = requests.where("LOWER(city) IN (?)", city_names)
+    elsif params[:country].present?
+      cities = cities_in_country.to_a
+      if cities.any?
+        city_names = cities.flat_map { |city| city_aliases_for(normalized_city(city)) }.uniq
+        requests = requests.where("LOWER(city) IN (?)", city_names)
+      else
+        requests = requests.none
+      end
     end
     requests = requests.where(sport: params[:sport]) if params[:sport].present?
+    requests = requests.where(skill_level: params[:skill_level]) if params[:skill_level].present?
     requests = requests.where(user: current_user) if params[:my_games].present? && current_user
     @play_requests_pagy, @play_requests = pagy(requests, page_key: "requests_page", limit: 6)
   end
