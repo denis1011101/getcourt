@@ -50,6 +50,16 @@ class User < ApplicationRecord
   end
 
   SKILL_LEVELS = %w[beginner intermediate advanced pro].freeze
+  # Примерное соответствие шкале NTRP со страницы /ntrp-level-guide.
+  SKILL_LEVEL_NTRP = { "beginner" => "1.0–3.0", "intermediate" => "3.5–4.0", "advanced" => "4.5–5.0", "pro" => "5.5+" }.freeze
+
+  # "Intermediate (NTRP 3.5–4.0)"; неизвестное значение (свободный текст) возвращаем как есть.
+  def self.skill_level_label(level)
+    key = level.to_s.strip
+    return key unless SKILL_LEVEL_NTRP.key?(key)
+
+    "#{key.titleize} (NTRP #{SKILL_LEVEL_NTRP[key]})"
+  end
   SPORTS = SportCatalog::SPORTS
 
   TIMEZONES = (
@@ -108,7 +118,7 @@ class User < ApplicationRecord
   end
 
   def skill_level_display_for(sport)
-    skill_level_for(sport)&.titleize
+    skill_level_for(sport).presence && self.class.skill_level_label(skill_level_for(sport))
   end
 
   # валидации (опционально)
@@ -160,17 +170,19 @@ class User < ApplicationRecord
   end
 
   def skill_level_display
-    skill_level&.titleize
+    skill_level.presence && self.class.skill_level_label(skill_level)
   end
 
   def coach?
     self.coach == true
   end
 
+  ONBOARDING_DISMISS_DURATION = 1.week
+
   # The newcomer checklist on the homepage: kept server-side on purpose, so closing
-  # it on a laptop doesn't bring it back on a phone.
+  # it on a laptop doesn't bring it back on a phone. Reappears after a week if still incomplete.
   def onboarding_dismissed?
-    onboarding_dismissed_at.present?
+    onboarding_dismissed_at.present? && onboarding_dismissed_at > ONBOARDING_DISMISS_DURATION.ago
   end
 
   def dismiss_onboarding!

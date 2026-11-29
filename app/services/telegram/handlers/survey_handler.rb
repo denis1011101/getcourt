@@ -229,7 +229,7 @@ module Telegram
         end
 
         def skill_levels_list
-          User::SKILL_LEVELS.map { |lvl| [ lvl.to_s.titleize, lvl.to_s ] }
+          User::SKILL_LEVELS.map { |lvl| [ User.skill_level_label(lvl), lvl.to_s ] }
         end
 
         def find_user_by_chat(chat_id)

@@ -39,6 +39,58 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "slot request is shown on the home page and can be responded to" do
+    request = PlayRequest.create!(
+      user: @publisher, kind: "slot", sport: "Tennis", city: "Moscow",
+      description: "Two slots today at Playpark", source_url: SOURCE, published_at: Time.current
+    )
+    get root_path
+    assert_includes response.body, "Offering a court slot"
+    sign_in_as(@respondent)
+    post respond_play_request_path(request), params: { play_request_response: { message: "I take 19:00" } }
+    assert_redirected_to play_request_path(request)
+    assert_equal 1, request.responses.count
+  end
+
+  test "Threads scripts are isolated from private responses" do
+    request = PlayRequest.create!(
+      user: @publisher, kind: "partner", sport: "Tennis", city: "Moscow",
+      description: "Play?", source_url: SOURCE, published_at: Time.current
+    )
+    request.responses.create!(user: @respondent, message: "Private response for the publisher")
+    sign_in_as(@publisher)
+    get play_request_path(request)
+    assert_response :success
+    page = Nokogiri::HTML(response.body)
+    frame = page.at_css("iframe[sandbox]")
+    assert frame
+    assert_equal "#{SOURCE}/embed/", frame["src"]
+    assert_includes frame["sandbox"].split, "allow-scripts"
+    assert_not_includes frame["sandbox"].split, "allow-same-origin"
+    assert_equal "no-referrer", frame["referrerpolicy"]
+    assert_nil frame["srcdoc"]
+    assert_empty page.css("script[src='https://www.threads.com/embed.js']")
+    assert_includes page.at_css("#respond").text, "Private response for the publisher"
+    assert page.at_css("a[href='#{root_path}']"), "expected a link back to the home page"
+  end
+
+  test "short share links have an original link without a broken embed" do
+    source = "https://www.threads.com/share/D9fjScpyC"
+    request = PlayRequest.create!(attributes(kind: "partner").merge(user: @publisher, source_url: source, published_at: Time.current))
+
+    get play_request_path(request)
+    assert_response :success
+    assert_select "a[href='#{source}']", "Post on Threads"
+    assert_select "iframe[src*='threads.com']", count: 0
+  end
+
+  test "a Threads post permalink takes precedence over a short share link" do
+    permalink = "https://www.threads.com/t/abc123"
+    assert_equal permalink, PlayRequest.source_from("https://www.threads.com/share/D9fjScpyC #{permalink}")
+    assert_equal "#{permalink}/embed/", PlayRequest.threads_embed_url(permalink)
+    assert_nil PlayRequest.threads_embed_url("https://example.com/t/abc123")
+  end
+
   test "a short link starts a draft and a second message keeps that source" do
     sign_in_as(@publisher)
     source = "https://www.threads.com/share/D9fjScpyC"
@@ -68,9 +120,11 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#play-requests a[href='#{play_request_path(request)}']", "Looking for a coach"
 
     sign_in_as(@respondent)
-    2.times do
-      post respond_play_request_path(request), params: { play_request_response: { message: "I teach on weekends" } }
-      assert_redirected_to play_request_path(request)
+    assert_enqueued_jobs 1, only: NotifyPlayRequestResponseJob do
+      2.times do
+        post respond_play_request_path(request), params: { play_request_response: { message: "I teach on weekends" } }
+        assert_redirected_to play_request_path(request)
+      end
     end
     assert_equal 1, request.responses.count
     get play_request_path(request)
@@ -139,6 +193,173 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
 
     get root_path(sport: "Padel")
     assert_select "#play-requests", count: 0
+
+    closed = PlayRequest.create!(attributes(kind: "court").merge(user: @respondent, city: "ClosedCity", source_url: "#{SOURCE}closed", published_at: Time.current, closed_at: Time.current))
+    empty_court = Court.create!(name: "Empty Court", moderation_status: "approved", city_name: "EmptyCourtCity")
+
+    get root_path
+    assert_select "select[name='city'] option", text: "Ubud"
+    assert_select "select[name='city'] option", text: "ClosedCity", count: 0
+    assert_select "select[name='city'] option", text: "EmptyCourtCity", count: 0
+    filters = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-location-filters-country-cities-value]")["data-location-filters-country-cities-value"])
+    assert_includes filters[""], "Ubud"
+    assert_not_includes filters[""], "ClosedCity"
+    assert_not_includes filters[""], "EmptyCourtCity"
+
+    get root_path(country: "JP")
+    follow_redirect! if response.redirect?
+    assert_select "#play-requests", count: 0
+  ensure
+    empty_court&.destroy
+    closed&.destroy
+  end
+
+  test "a new Cyrillic city can be filtered both before and after approval" do
+    sign_in_as(@publisher)
+    notified = []
+
+    stub_singleton(Telegram::AdminNotifier, :notify_new_city, ->(req, base_url:) { notified << [ req.city, base_url ] }) do
+      post play_requests_path, params: {
+        play_request: attributes(kind: "partner").merge(city: "Тестоград", source_url: "#{SOURCE}newcity")
+      }
+    end
+
+    req = PlayRequest.find_by!(city: "Тестоград")
+    assert_redirected_to play_request_path(req)
+    assert req.open?
+    assert_equal [ [ "Тестоград", "http://www.example.com" ] ], notified
+    assert_nil req.city_id
+
+    get root_path(city: "Тестоград")
+    assert_response :success
+    assert_select "select[name='city'] option[selected]", text: "Тестоград"
+    assert_select "#play-requests a[href='#{play_request_path(req)}']"
+
+    # Non-admin does not see approve box and cannot approve
+    get play_request_path(req)
+    assert_select "[data-testid='approve-city-box']", count: 0
+    post approve_city_play_request_path(req), params: { country_code: "RU" }
+    assert_response :forbidden
+
+    # Admin sees approve box and approves the city
+    admin = User.create!(email: "city-admin@example.com", name: "Admin", admin: true)
+    sign_in_as(admin)
+    get play_request_path(req)
+    assert_select "[data-testid='approve-city-box']"
+
+    assert_difference("City.count", 1) do
+      post approve_city_play_request_path(req), params: { country_code: "RU" }
+    end
+    assert_redirected_to play_request_path(req)
+    approved = req.reload.city_record
+    assert_equal "RU", approved.country_code
+    assert_equal "Тестоград", approved.name
+
+    assert_no_difference("City.count") do
+      post approve_city_play_request_path(req), params: { country_code: "GB" }
+    end
+    assert_equal approved, req.reload.city_record
+
+    get play_request_path(req)
+    assert_select "[data-testid='approve-city-box']", count: 0
+
+    get root_path(city: "Тестоград")
+    assert_response :moved_permanently
+    follow_redirect!
+    assert_response :success
+    assert_select "select[name='country'] option", text: "Russia"
+    assert_select "select[name='city'] option[selected]", text: "Тестоград"
+    assert_select "#play-requests a[href='#{play_request_path(req)}']"
+  end
+
+  test "publishing with selected_city_id uses canonical city name and skips admin notification" do
+    city = City.create!(name: "Sankt-Peterburg", country_code: "RU", population: 5_000_000)
+    sign_in_as(@publisher)
+
+    stub_singleton(Telegram::AdminNotifier, :notify_new_city, ->(*, **) { raise "should not notify for known city" }) do
+      post play_requests_path, params: {
+        selected_city_id: city.id,
+        play_request: attributes(kind: "partner").merge(city: "Saint Petersburg", source_url: "#{SOURCE}knowncity")
+      }
+    end
+
+    req = PlayRequest.find_by!(source_url: "#{SOURCE}knowncity")
+    assert_equal city.canonical_name, req.city
+    assert_equal city, req.city_record
+  ensure
+    city&.destroy
+  end
+
+  test "manually entered Moscow uses the catalog and never asks for approval" do
+    city = City.create!(name: "Moscow", country_code: "RU", population: 12_000_000)
+    sign_in_as(@publisher)
+
+    stub_singleton(Telegram::AdminNotifier, :notify_new_city, ->(*, **) { flunk "known city was sent for approval" }) do
+      [ "moscow", "Москва" ].each_with_index do |spelling, index|
+        post play_requests_path, params: { play_request: attributes(kind: "partner").merge(city: spelling, source_url: "#{SOURCE}moscow#{index}") }
+        assert_response :see_other
+      end
+    end
+
+    requests = PlayRequest.where(user: @publisher).to_a
+    assert_equal [ [ "Moscow", city.id ] ] * 2, requests.map { |request| [ request.city, request.city_id ] }
+
+    get games_browse_path(country_slug: "russia", city_slug: "moscow")
+    assert_response :success
+    requests.each do |request|
+      assert_select "#play-requests a[href='#{play_request_path(request)}']"
+    end
+  end
+
+  test "picker selection keeps namesake cities in their own countries" do
+    canada = City.create!(name: "London", country_code: "CA", population: 100_000)
+    united_kingdom = City.create!(name: "London", country_code: "GB", population: 9_000_000)
+    sign_in_as(@publisher)
+
+    [ canada, united_kingdom ].each do |city|
+      post play_requests_path, params: {
+        selected_city_id: city.id,
+        play_request: attributes(kind: "partner").merge(city: "London", source_url: "#{SOURCE}#{city.country_code}")
+      }
+      assert_response :see_other
+    end
+
+    canadian = PlayRequest.find_by!(city_id: canada.id)
+    british = PlayRequest.find_by!(city_id: united_kingdom.id)
+    get root_path
+    filters = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-location-filters-country-cities-value]")["data-location-filters-country-cities-value"])
+    assert_includes filters.fetch("CA"), "London"
+    assert_includes filters.fetch("GB"), "London"
+
+    get games_browse_path(country_slug: "canada", city_slug: "london")
+    assert_response :success
+    assert_select "#play-requests a[href='#{play_request_path(canadian)}']"
+    assert_select "#play-requests a[href='#{play_request_path(british)}']", count: 0
+
+    get games_browse_path(country_slug: "united-kingdom")
+    assert_response :success
+    assert_select "#play-requests a[href='#{play_request_path(british)}']"
+    assert_select "#play-requests a[href='#{play_request_path(canadian)}']", count: 0
+  end
+
+  test "a draft keeps its selected namesake after validation and picks the matching court" do
+    canada = City.create!(name: "London", country_code: "CA", population: 100_000)
+    united_kingdom = City.create!(name: "London", country_code: "GB", population: 9_000_000)
+    canadian_court = Court.create!(name: "Central Court", city: canada, city_name: "London", country_code: "CA", moderation_status: "approved")
+    Court.create!(name: "Central Court", city: united_kingdom, city_name: "London", country_code: "GB", moderation_status: "approved")
+    sign_in_as(@publisher)
+    draft_attrs = attributes(kind: "partner").merge(city: "London", court_name: "Central Court")
+
+    post play_requests_path, params: { selected_city_id: canada.id, play_request: draft_attrs.merge(description: "") }
+    assert_response :unprocessable_entity
+    assert_select "input[name='selected_city_id'][value='#{canada.id}']"
+
+    post play_requests_path, params: { selected_city_id: canada.id, play_request: draft_attrs, intent: "game" }
+    draft = PlayRequest.find_by!(source_url: SOURCE)
+    assert_redirected_to new_game_path(play_request_id: draft.id)
+    follow_redirect!
+    assert_equal canadian_court, assigns(:game).court
+    assert assigns(:game).urgent_player_search?
   end
 
   private

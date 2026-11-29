@@ -603,8 +603,10 @@ class GamesControllerTest < ActionDispatch::IntegrationTest
     city_ids = []
     city_ids << City.create!(name: "Kitzbuhel", country_code: "AT", population: 8_000).id
     city_ids << City.create!(name: "Yekaterinburg", country_code: "RU", population: 1_500_000).id
-    Court.create!(name: "Kitz Court", city_name: "Kitzbuhel", moderation_status: "approved", approved_at: Time.current)
-    Court.create!(name: "Ekb Court", city_name: "Yekaterinburg", moderation_status: "approved", approved_at: Time.current)
+    kitz = Court.create!(name: "Kitz Court", city_name: "Kitzbuhel", moderation_status: "approved", approved_at: Time.current)
+    ekb = Court.create!(name: "Ekb Court", city_name: "Yekaterinburg", moderation_status: "approved", approved_at: Time.current)
+    Game.create!(court: kitz, user: users(:one), date: Date.current + 1.day, time: "10:00")
+    Game.create!(court: ekb, user: users(:one), date: Date.current + 1.day, time: "11:00")
 
     get root_url
 
@@ -613,16 +615,49 @@ class GamesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Kitzbuhel"
     assert_includes response.body, "Yekaterinburg"
   ensure
+    Game.where(court_id: [ kitz&.id, ekb&.id ].compact).delete_all
     Court.where(name: [ "Kitz Court", "Ekb Court" ]).delete_all
     City.where(id: city_ids).delete_all if city_ids
+  end
+
+  test "country with no games never shows another country's urgent games" do
+    Court.create!(name: "Oslo Court", city_name: "Oslo", country_code: "NO", moderation_status: "approved")
+    lisbon = Court.create!(name: "Lisbon Court", city_name: "Lisbon", country_code: "PT", moderation_status: "approved")
+    urgent = Game.create!(user: users(:one), court: lisbon, date: Date.tomorrow, time: "18:00", urgent_player_search: true)
+
+    get games_browse_path(country_slug: "norway", looking_for_players: "1")
+    assert_response :success
+    assert_empty assigns(:games)
+    assert_select "select[name='country'] option[value='NO'][selected]"
+
+    get games_browse_path(country_slug: "portugal", looking_for_players: "1")
+    assert_response :success
+    assert_equal [ urgent ], assigns(:games).to_a
+  end
+
+  test "country and city filters distinguish courts in namesake cities" do
+    canada = Court.create!(name: "London Canada Court", city_name: "London", country_code: "CA", moderation_status: "approved")
+    united_kingdom = Court.create!(name: "London UK Court", city_name: "London", country_code: "GB", moderation_status: "approved")
+    canadian_game = Game.create!(user: users(:one), court: canada, date: Date.tomorrow)
+    british_game = Game.create!(user: users(:one), court: united_kingdom, date: Date.tomorrow)
+
+    get games_browse_path(country_slug: "canada", city_slug: "london")
+    assert_response :success
+    assert_equal [ canadian_game ], assigns(:games).to_a
+
+    get games_browse_path(country_slug: "united-kingdom", city_slug: "london")
+    assert_response :success
+    assert_equal [ british_game ], assigns(:games).to_a
   end
 
   test "index renders english country names for georgia and monaco in filters" do
     city_ids = []
     city_ids << City.create!(name: "Tbilisi", country_code: "GE", population: 1_100_000).id
     city_ids << City.create!(name: "Monaco", country_code: "MC", population: 38_000).id
-    Court.create!(name: "Tbilisi Court", city_name: "Tbilisi", moderation_status: "approved", approved_at: Time.current)
-    Court.create!(name: "Monte Carlo Court", city_name: "Monaco", moderation_status: "approved", approved_at: Time.current)
+    tbilisi = Court.create!(name: "Tbilisi Court", city_name: "Tbilisi", moderation_status: "approved", approved_at: Time.current)
+    monaco = Court.create!(name: "Monte Carlo Court", city_name: "Monaco", moderation_status: "approved", approved_at: Time.current)
+    Game.create!(court: tbilisi, user: users(:one), date: Date.current + 1.day, time: "10:00")
+    Game.create!(court: monaco, user: users(:one), date: Date.current + 1.day, time: "11:00")
 
     get root_url
 
@@ -630,6 +665,7 @@ class GamesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='country'] option", text: "Georgia"
     assert_select "select[name='country'] option", text: "Monaco"
   ensure
+    Game.where(court_id: [ tbilisi&.id, monaco&.id ].compact).delete_all
     Court.where(name: [ "Tbilisi Court", "Monte Carlo Court" ]).delete_all
     City.where(id: city_ids).delete_all if city_ids
   end
@@ -638,7 +674,8 @@ class GamesControllerTest < ActionDispatch::IntegrationTest
     city_ids = []
     city_ids << City.create!(name: "Koto", country_code: "JP", population: 500_000).id
     city_ids << City.create!(name: "Koto", country_code: "HT", population: 600_000).id
-    Court.create!(name: "Koto Court", city_name: "Koto", moderation_status: "approved", approved_at: Time.current)
+    koto = Court.create!(name: "Koto Court", city_name: "Koto", moderation_status: "approved", approved_at: Time.current)
+    Game.create!(court: koto, user: users(:one), date: Date.current + 1.day, time: "10:00")
 
     get root_url
 
@@ -646,6 +683,7 @@ class GamesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='country'] option", text: "Japan"
     assert_select "select[name='country'] option", text: "Haiti", count: 0
   ensure
+    Game.where(court_id: koto&.id).delete_all
     Court.where(name: "Koto Court").delete_all
     City.where(id: city_ids).delete_all if city_ids
   end

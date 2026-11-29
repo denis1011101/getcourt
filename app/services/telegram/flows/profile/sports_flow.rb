@@ -81,11 +81,11 @@ module Telegram
         # render current sports selection with "Set level" buttons
         def render_levels_overview(chat_id, selections, levels, message_id, cb_id)
           buttons = selections.map do |s|
-            label = "#{s}#{levels[s].present? ? " (#{levels[s].titleize})" : ""}"
+            label = "#{s}#{levels[s].present? ? " (#{User.skill_level_label(levels[s])})" : ""}"
             [ { text: label, callback_data: "profile:sports:level:#{CGI.escape(s)}" } ]
           end
           buttons << [ { text: "Save", callback_data: "profile:sports:save_levels" }, { text: "Back", callback_data: "profile:sports:cancel" } ]
-          text = "Set levels for selected sports:\n#{selections.any? ? selections.map { |s| "- #{s}#{levels[s].present? ? " (#{levels[s].titleize})" : ''}" }.join("\n") : '—'}"
+          text = "Set levels for selected sports:\n#{selections.any? ? selections.map { |s| "- #{s}#{levels[s].present? ? " (#{User.skill_level_label(levels[s])})" : ''}" }.join("\n") : '—'}"
           if message_id
             Telegram::Api.edit_message_with_buttons(chat_id, message_id, text, buttons) rescue nil
             Telegram::Api.answer_callback(cb_id) rescue nil
@@ -98,7 +98,7 @@ module Telegram
         # render skill level options for one sport
         def render_level_options(chat_id, sport, message_id, cb_id)
           buttons = SKILL_LEVELS.map do |lvl|
-            [ { text: lvl.titleize, callback_data: "profile:sports:level_set:#{CGI.escape("#{sport}|#{lvl}")}" } ]
+            [ { text: User.skill_level_label(lvl), callback_data: "profile:sports:level_set:#{CGI.escape("#{sport}|#{lvl}")}" } ]
           end
           # option to clear
           buttons << [ { text: "None", callback_data: "profile:sports:level_set:#{CGI.escape("#{sport}|")}" } ]

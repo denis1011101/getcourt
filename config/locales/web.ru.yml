@@ -466,9 +466,11 @@ ru:
       quick_court: "\U0001F3DF Найти корт"
       quick_court_message: Найди мне корт
       quick_coach: "\U0001F468‍\U0001F3EB Найти тренера"
+      sign_in_required: Войдите, чтобы пользоваться AI-помощником.
       quick_coach_message: Найди мне тренера
       quick_record: "\U0001F4DD Записать результат"
       placeholder: Спросите что угодно...
+      menu: "← Меню"
       connection_error: Ошибка соединения. Попробуйте снова.
     index:
       count:
@@ -477,21 +479,26 @@ ru:
         many: "%{count} игр"
         other: "%{count} игры"
   play_requests:
-    home_title: Ищут партнёра, тренера или корт
+    home_title: Ищут партнёра, тренера или корт, либо предлагают слот
     kinds:
       partner: Ищет партнёра
       coach: Ищет тренера
       court: Ищет корт
-    import: Создать из поста
-    import_hint: Вставьте ссылку или код вставки из Threads и приложите скриншот или текст поста.
+      slot: Предлагает слот
+    import: "\U0001F9F5 Поделиться поиском из Threads"
+    import_hint: Поделитесь постом человека, который ищет партнёра, тренера или корт либо предлагает свободный слот. Вставьте ссылку или код вставки из Threads и приложите скриншот или текст поста.
     attach_screenshot: Прикрепить скриншот
     invalid_screenshot: Прикрепите скриншот в PNG, JPEG или WebP размером до 8 МБ.
-    sign_in_to_import: Войдите, чтобы создать запрос из Threads.
     draft_ready: Проверьте и при необходимости поправьте детали перед публикацией.
     draft_incomplete: Заполните черновик ниже или отправьте текст поста или скриншот для распознавания.
     draft_title: Запрос из Threads
     kind: Тип запроса
     city: Город
+    city_hint: Выберите из списка или введите новый город.
+    new_city_admin_notice: "Новый город ждёт подтверждения: %{city}"
+    approve_city: Подтвердить город
+    city_approved: Город добавлен в справочник.
+    invalid_country: Выберите страну из списка.
     sport: Вид спорта
     skill_level: Уровень или рейтинг
     description: Описание
@@ -594,7 +601,7 @@ ru:
     onboarding:
       title: Настройте GetCourt под себя
       description: Несколько шагов — и игры будут показываться те, что рядом и по вам.
-      dismiss: Скрыть
+      dismiss: Пропустить
       progress: "%{done} из %{total}"
       items:
         city:

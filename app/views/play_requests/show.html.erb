@@ -1,9 +1,10 @@
 <% content_for :meta_title, "#{t("play_requests.kinds.#{@play_request.kind}")} · #{@play_request.city} | GetCourt" %>
 <% manages_request = can_manage?(@play_request) %>
 <% action_classes = "inline-flex rounded-lg border border-indigo-300 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/40 dark:text-indigo-300 dark:hover:bg-indigo-500/10" %>
+<p class="mx-auto mb-3 max-w-2xl text-sm"><%= link_to "← #{t("games.show.back_to_games")}", root_path, class: "text-indigo-700 hover:underline dark:text-indigo-300" %></p>
 <article class="mx-auto max-w-2xl space-y-5 rounded-2xl border border-gray-200 bg-white p-6 dark:border-white/10 dark:bg-slate-800 dark:text-slate-100">
   <header>
-    <p class="text-sm text-gray-500 dark:text-slate-400"><%= [@play_request.city, @play_request.sport, @play_request.skill_level.presence].compact.join(" · ") %></p>
+    <p class="text-sm text-gray-500 dark:text-slate-400"><%= [@play_request.city, @play_request.sport, (User.skill_level_label(@play_request.skill_level) if @play_request.skill_level.present?)].compact.join(" · ") %></p>
     <h1 class="mt-1 text-2xl font-bold"><%= t("play_requests.kinds.#{@play_request.kind}") %></h1>
     <% if @play_request.published_at %>
       <p class="mt-1 text-sm text-gray-500 dark:text-slate-400"><%= t("play_requests.published_by", name: @play_request.user.name.presence || @play_request.user.telegram_username.presence || t("play_requests.member")) %></p>
@@ -14,6 +15,11 @@
     <%= simple_format(h(@play_request.description), {}, sanitize: false) %>
     <% if (source_url = PlayRequest.source_from(@play_request.source_url)) %>
       <%= link_to t("play_requests.original_post"), source_url, target: "_blank", rel: "noopener noreferrer", class: "text-indigo-700 underline dark:text-indigo-300" %>
+      <% if (embed_url = PlayRequest.threads_embed_url(source_url)) %>
+        <%= tag.iframe src: embed_url, sandbox: "allow-scripts allow-popups allow-popups-to-escape-sandbox",
+              title: t("play_requests.original_post"), loading: "lazy", referrerpolicy: "no-referrer", allowfullscreen: true,
+              class: "block h-[32rem] w-full rounded-lg border-0" %>
+      <% end %>
     <% end %>
   </div>
 
@@ -33,6 +39,19 @@
       <%= button_to t("play_requests.close"), close_play_request_path(@play_request), method: :patch, class: action_classes %>
     <% end %>
   </div>
+
+  <% if current_user&.admin? && !@play_request.known_city? %>
+    <div class="rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-sm dark:border-amber-500/40 dark:bg-amber-500/10" data-testid="approve-city-box">
+      <p class="font-medium text-amber-900 dark:text-amber-200"><%= t("play_requests.new_city_admin_notice", city: @play_request.city) %></p>
+      <%= form_with url: approve_city_play_request_path(@play_request), method: :post, class: "mt-2 flex flex-wrap items-center gap-2" do |f| %>
+        <%= f.select :country_code, LocationFilters::COUNTRY_NAMES.sort_by(&:last).map { |code, name| [name, code] },
+              { include_blank: t("shared.location_filters.any_country") },
+              required: true,
+              class: "rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm dark:border-white/15 dark:bg-slate-900 dark:text-slate-100" %>
+        <%= f.submit t("play_requests.approve_city"), class: "cursor-pointer rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700" %>
+      <% end %>
+    </div>
+  <% end %>
 
   <section id="respond" class="border-t border-gray-200 pt-4 dark:border-white/10">
     <% if manages_request && @play_request.published_at %>

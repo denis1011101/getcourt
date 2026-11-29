@@ -710,4 +710,31 @@ class TennisLifeControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_not_includes assigns(:rating_rows).map { |row| row[:user].id }, dormant.id
   end
+
+  test "open play requests appear in the tennis life feed" do
+    open_req = PlayRequest.create!(
+      user: users(:one), kind: "slot", sport: "Tennis", city: "Moscow", skill_level: "intermediate",
+      description: "Free court slot tonight at Playpark", source_url: "https://www.threads.com/@a/post/tl1",
+      published_at: Time.current
+    )
+    closed_req = PlayRequest.create!(
+      user: users(:one), kind: "partner", sport: "Tennis", city: "Moscow",
+      description: "Closed request", source_url: "https://www.threads.com/@a/post/tl2",
+      published_at: Time.current, closed_at: Time.current
+    )
+
+    ids = TennisLife::Feed::Sources::PlayRequests.new(snapshot_ts: Time.current).ids
+    assert_includes ids, open_req.id
+    assert_not_includes ids, closed_req.id
+
+    fake_builder = Object.new
+    fake_builder.define_singleton_method(:ordered_ids) { [ [ "play_request", open_req.id ], [ "play_request", closed_req.id ] ] }
+    stub_singleton(TennisLife::Feed::Builder, :new, ->(**) { fake_builder }) do
+      get tennis_life_url
+    end
+    assert_response :success
+    assert_includes response.body, "Free court slot tonight at Playpark"
+    assert_includes response.body, "Intermediate (NTRP 3.5–4.0)"
+    assert_not_includes response.body, "Closed request"
+  end
 end

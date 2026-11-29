@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["panel", "input", "messages", "button", "spinner", "quickReplies", "attachment", "attachmentLabel", "removeAttachment"]
+  static targets = ["panel", "input", "messages", "button", "spinner", "quickReplies", "menuButton", "attachment", "attachmentLabel", "removeAttachment"]
   static values = {
     url: String,
     open: { type: Boolean, default: false },
@@ -40,6 +40,7 @@ export default class extends Controller {
     if (this.importing) body.append("import_post", "1")
     if ((screenshot || this.importing) && this.draftSourceUrl) body.append("draft_source_url", this.draftSourceUrl)
 
+    this.hideMenu()
     this.inputTarget.disabled = true
     if (this.hasAttachmentTarget) this.attachmentTarget.disabled = true
     this.spinnerTarget.classList.remove("hidden")
@@ -77,10 +78,28 @@ export default class extends Controller {
   }
 
   startImport() {
+    this.hideMenu()
     this.importing = true
     this.draftSourceUrl = null
     this.appendMessage("assistant", this.importHintValue)
     this.inputTarget.focus()
+  }
+
+  resetToMenu() {
+    this.importing = false
+    this.draftSourceUrl = null
+    this.inputTarget.value = ""
+    if (this.hasAttachmentTarget) this.removeAttachment()
+    this.messagesTarget.querySelector("[data-play-request-draft]")?.remove()
+    if (this.hasQuickRepliesTarget) this.quickRepliesTarget.classList.remove("hidden")
+    if (this.hasMenuButtonTarget) this.menuButtonTarget.classList.add("hidden")
+    this.scrollToBottom()
+    this.inputTarget.focus()
+  }
+
+  hideMenu() {
+    if (this.hasQuickRepliesTarget) this.quickRepliesTarget.classList.add("hidden")
+    if (this.hasMenuButtonTarget) this.menuButtonTarget.classList.remove("hidden")
   }
 
   pasteScreenshot(event) {
@@ -98,7 +117,7 @@ export default class extends Controller {
 
   updateAttachment() {
     const screenshot = this.attachmentTarget.files[0]
-    this.attachmentLabelTarget.textContent = screenshot?.name || this.attachmentLabelValue
+    this.attachmentLabelTarget.textContent = `📎 ${screenshot?.name || this.attachmentLabelValue}`
     this.removeAttachmentTarget.classList.toggle("hidden", !screenshot)
   }
 
@@ -124,9 +143,7 @@ export default class extends Controller {
   quickSend(event) {
     const message = event.params.message
     if (!message) return
-    if (this.hasQuickRepliesTarget) {
-      this.quickRepliesTarget.classList.add("hidden")
-    }
+    this.hideMenu()
     this.inputTarget.value = message
     this.importing = false
     this.inputTarget.focus()

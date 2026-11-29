@@ -462,9 +462,11 @@ es:
       quick_court: "\U0001F3DF Buscar pista"
       quick_court_message: Búscame una pista
       quick_coach: "\U0001F468‍\U0001F3EB Buscar entrenador"
+      sign_in_required: Inicia sesión para usar el asistente de IA.
       quick_coach_message: Búscame un entrenador
       quick_record: "\U0001F4DD Registrar resultado"
       placeholder: Pregúntame lo que quieras...
+      menu: "← Menú"
       connection_error: Error de conexión. Inténtalo de nuevo.
     index:
       count:
@@ -473,21 +475,26 @@ es:
         many: "%{count} partidos"
         other: "%{count} partidos"
   play_requests:
-    home_title: Buscan compañero, entrenador o pista
+    home_title: Buscan compañero, entrenador o pista, u ofrecen un horario
     kinds:
       partner: Busca compañero de juego
       coach: Busca entrenador
       court: Busca pista
-    import: Crear desde una publicación
-    import_hint: Pega un enlace o código de inserción de Threads y adjunta una captura o pega el texto de la publicación.
+      slot: Ofrece una pista libre
+    import: "\U0001F9F5 Compartir una búsqueda de Threads"
+    import_hint: Comparte la publicación de alguien que busca compañero, entrenador o pista, u ofrece un horario libre. Pega el enlace o código de inserción de Threads y adjunta una captura o el texto de la publicación.
     attach_screenshot: Adjuntar captura
     invalid_screenshot: Adjunta una captura PNG, JPEG o WebP de hasta 8 MB.
-    sign_in_to_import: Inicia sesión para crear una solicitud desde Threads.
     draft_ready: Revisa los datos antes de publicar.
     draft_incomplete: Rellena el borrador o envía el texto de la publicación o una captura para que la IA lo lea.
     draft_title: Solicitud desde Threads
     kind: Tipo de solicitud
     city: Ciudad
+    city_hint: Elige de la lista o escribe una ciudad nueva.
+    new_city_admin_notice: "Ciudad nueva pendiente de aprobación: %{city}"
+    approve_city: Aprobar ciudad
+    city_approved: Ciudad añadida al directorio.
+    invalid_country: Elige un país válido.
     sport: Deporte
     skill_level: Nivel o clasificación
     description: Descripción
@@ -590,7 +597,7 @@ es:
     onboarding:
       title: Configura tu GetCourt
       description: Unos pasos y verás los partidos que te quedan cerca y a tu nivel.
-      dismiss: Ocultar
+      dismiss: Omitir
       progress: "%{done} de %{total}"
       items:
         city:

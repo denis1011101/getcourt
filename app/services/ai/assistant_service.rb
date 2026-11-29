@@ -57,7 +57,7 @@ module Ai
       @user = user
     end
 
-    def chat(message, locale:, history: [], timeout_seconds: REQUEST_TIMEOUT)
+    def chat(message, locale:, history: [], screenshot: nil, timeout_seconds: REQUEST_TIMEOUT)
       Ai::GeminiKeys.with_rotation(timeout_seconds: timeout_seconds, max_attempts: MAX_KEY_RETRIES) do |attempt|
         Rails.logger.info "[Ai::AssistantService] chat attempt=#{attempt} key_index=#{Ai::GeminiKeys.current_key_index} message=#{message.inspect}"
 
@@ -71,7 +71,11 @@ module Ai
 
         chat.with_instructions(SYSTEM_PROMPT % { locale: locale.to_s, user_info: user_info })
         hydrate_history(chat, history)
-        response = chat.ask(message.to_s)
+        response = if screenshot
+          chat.ask(message.to_s, with: RubyLLM::Attachment.new(screenshot.tempfile, filename: screenshot.original_filename))
+        else
+          chat.ask(message.to_s)
+        end
         Rails.logger.info "[Ai::AssistantService] response=#{response.content.to_s.truncate(200)}"
         response.content.to_s
       end

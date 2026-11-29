@@ -242,7 +242,7 @@ module Games
           badges << { style: :sport, text: I18n.t("games.sports.#{game.sport.to_s.parameterize(separator: '_')}", default: game.sport.to_s.titleize) }
         end
         if game.skill_level.present?
-          badges << { style: :skill, text: game.skill_level.to_s.titleize }
+          badges << { style: :skill, text: User.skill_level_label(game.skill_level) }
         end
         badges << { style: :surface, text: game.surface_label } if game.surface_label.present?
         badges << { style: :environment, text: game.environment_label } if game.environment_label.present?

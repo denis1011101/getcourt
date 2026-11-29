@@ -16,25 +16,22 @@ class GamesController < ApplicationController
     @sports = SportCatalog::SPORTS
     @skill_levels = Game.where.not(skill_level: [ nil, "" ]).distinct.order(:skill_level).pluck(:skill_level)
 
-    court_city_names = Court.where.not(city_name: [ nil, "" ]).distinct.pluck(:city_name)
-    city_country_map = city_country_map_for(court_city_names)
-    normalize_location_params!(city_country_map)
+    load_browse_locations
+    normalize_location_params!
 
-    canonical_path = canonical_games_path_for(city_country_map)
+    canonical_path = canonical_games_path
     if request.get? && canonical_path.present? && request.fullpath != canonical_path
       redirect_to canonical_path, status: :moved_permanently and return
     end
 
-    prepare_location_filters(court_city_names)
+    active_locations = Game.joins(:court).distinct.pluck("courts.city_name", "courts.country_code") + @request_locations
+    active_locations << [ params[:city], params[:country] ] if params[:city].present? || params[:country].present?
+    prepare_location_filters(active_locations.map(&:first), cities_by_country: group_locations(active_locations))
     @canonical_games_url = "https://#{ApplicationHelper.canonical_host_for(request)}#{canonical_path || request.path}"
-    @games_meta_title = games_meta_title_for(city_country_map)
-    @games_meta_description = games_meta_description_for(city_country_map)
+    @games_meta_title = games_meta_title
+    @games_meta_description = games_meta_description
 
-    if params[:country].present?
-      cities_in_country = cities_for_country(params[:country])
-    end
-
-    prepare_play_requests(cities_in_country)
+    prepare_play_requests
 
     search = Games::Search.new
       .sport(params[:sport])
@@ -42,13 +39,8 @@ class GamesController < ApplicationController
       .urgent_only(params[:looking_for_players])
       .tournament_only(params[:tournament_games])
 
-    if params[:city].present?
-      search.in_cities(params[:city])
-    elsif params[:country].present? && cities_in_country.to_a.any?
-      search.in_cities(cities_in_country)
-    end
-
-    scoped_games = search.ordered
+    search.in_cities(params[:city]) if params[:city].present?
+    scoped_games = filter_game_country(search.ordered)
 
     if params[:my_games].present? && current_user
       scoped_games = scoped_games.where(
@@ -194,14 +186,49 @@ class GamesController < ApplicationController
 
   private
 
-  def prepare_play_requests(cities_in_country)
+  def load_browse_locations
+    @court_locations = Court.distinct.pluck(:city_name, :country_code)
+    @request_locations = PlayRequest.open.left_joins(:city_record).distinct.pluck(:city, "cities.country_code")
+    locations = @court_locations + @request_locations
+    @legacy_city_countries = city_country_map_for(locations.filter_map { |city, country| city if country.blank? })
+    @request_locations.each do |city, country|
+      next if country.present? || @legacy_city_countries.key?(city)
+
+      @legacy_city_countries[city] = PlayRequest.location_override_for(city)&.last
+    end
+    @browse_cities_by_country = group_locations(locations)
+  end
+
+  def group_locations(locations)
+    locations.filter_map do |city, country|
+      code = country.presence || @legacy_city_countries[city]
+      [ city, code ] if code.present?
+    end.group_by(&:last).transform_values { |pairs| pairs.filter_map { |city, _| city.presence }.uniq }
+  end
+
+  def filter_game_country(games)
+    country = params[:country].presence
+    return games unless country
+
+    legacy_cities = @court_locations.filter_map { |city, code| city if code.blank? && @legacy_city_countries[city] == country }
+    courts = Court.where(country_code: country).or(Court.where(country_code: [ nil, "" ], city_name: legacy_cities))
+    games.where(court_id: courts.select(:id))
+  end
+
+  def prepare_play_requests
     requests = PlayRequest.open.order(published_at: :desc, id: :desc)
-    cities = params[:city].present? ? [ params[:city] ] : cities_in_country.to_a
-    if cities.any?
-      city_names = cities.flat_map { |city| city_aliases_for(normalized_city(city)) }.uniq
-      requests = requests.where("LOWER(city) IN (?)", city_names)
+    if params[:city].present?
+      city_key = normalized_city(params[:city])
+      names = @request_locations.filter_map { |city, _| city if normalized_city(city) == city_key }.uniq
+      requests = requests.where(city: names)
+    end
+    if (country = params[:country].presence)
+      legacy_cities = @request_locations.filter_map { |city, code| city if code.blank? && @legacy_city_countries[city] == country }
+      requests = requests.where(city_id: City.where(country_code: country))
+        .or(requests.where(city_id: nil, city: legacy_cities))
     end
     requests = requests.where(sport: params[:sport]) if params[:sport].present?
+    requests = requests.where(skill_level: params[:skill_level]) if params[:skill_level].present?
     requests = requests.where(user: current_user) if params[:my_games].present? && current_user
     @play_requests_pagy, @play_requests = pagy(requests, page_key: "requests_page", limit: 6)
   end
@@ -546,47 +573,46 @@ class GamesController < ApplicationController
   # 301-м на главную, «/courts/turkey/istanbul» — на страницу страны, и Google
   # копил такие адреса как «Page with redirect». Известный город без игр при
   # этом остаётся обычной страницей.
-  def normalize_location_params!(city_country_map)
+  def normalize_location_params!
     if params[:country_slug].present?
-      params[:country] = country_code_for_slug(params[:country_slug], city_country_map)
+      params[:country] = country_code_for_slug(params[:country_slug])
       raise ActionController::RoutingError, "Unknown country slug: #{params[:country_slug]}" if params[:country].blank?
     end
 
     if params[:city_slug].present?
-      params[:city] = city_name_for_slug(params[:city_slug], params[:country], city_country_map)
+      params[:city] = city_name_for_slug(params[:city_slug], params[:country])
       raise ActionController::RoutingError, "Unknown city slug: #{params[:city_slug]}" if params[:city].blank?
     end
 
-    params[:country] = effective_country_code(city_country_map)
+    return if params[:country].present? || params[:city].blank?
+
+    matches = @browse_cities_by_country.select { |_, names| names.include?(params[:city]) }.keys
+    params[:country] = matches.first if matches.one?
   end
 
-  def effective_country_code(city_country_map)
-    params[:country].presence || city_country_map[params[:city].to_s]
-  end
-
-  def country_code_for_slug(country_slug, city_country_map)
+  def country_code_for_slug(country_slug)
     slug = country_slug.to_s
     # The country code itself keeps working as a slug: links minted before the
     # country had a name in COUNTRY_NAMES still resolve.
-    city_country_map.values.uniq.find do |country_code|
+    @browse_cities_by_country.keys.find do |country_code|
       country_name_for(country_code).parameterize == slug || country_code.to_s.downcase == slug
     end
   end
 
-  def city_name_for_slug(city_slug, country_code, city_country_map)
-    city_country_map.keys.find do |city_name|
-      next false if country_code.present? && city_country_map[city_name] != country_code
-
-      city_name.to_s.parameterize == city_slug.to_s
-    end
+  def city_name_for_slug(city_slug, country_code)
+    @browse_cities_by_country.fetch(country_code, []).find { |name| city_slug_for(name) == city_slug.to_s }
   end
 
-  def canonical_games_path_for(city_country_map)
+  def city_slug_for(city_name)
+    city_name.to_s.parameterize.presence || City.fold_name(city_name).parameterize
+  end
+
+  def canonical_games_path
     query = request.query_parameters.except("commit", "country", "city", "country_slug", "city_slug")
     fallback_query = request.query_parameters.except("commit", "country_slug", "city_slug")
-    country_code = effective_country_code(city_country_map)
-    country_slug = country_code.present? ? country_name_for(country_code).parameterize : nil
-    city_slug = params[:city].present? ? params[:city].to_s.parameterize : nil
+    country_slug = country_name_for(params[:country]).parameterize.presence
+    city_slug = city_slug_for(params[:city]).presence
+    query["city"] = params[:city] if country_slug && city_slug.nil? && params[:city].present?
 
     base_path =
       if country_slug.present?
@@ -612,8 +638,8 @@ class GamesController < ApplicationController
     uri.to_s
   end
 
-  def games_meta_title_for(city_country_map)
-    location = games_meta_location(city_country_map)
+  def games_meta_title
+    location = games_meta_location
     sport = params[:sport].to_s.titleize.presence
 
     if location.present? && sport.present?
@@ -627,8 +653,8 @@ class GamesController < ApplicationController
     end
   end
 
-  def games_meta_description_for(city_country_map)
-    location = games_meta_location(city_country_map)
+  def games_meta_description
+    location = games_meta_location
     sport = params[:sport].to_s.downcase.presence
 
     if location.present? && sport.present?
@@ -642,10 +668,7 @@ class GamesController < ApplicationController
     end
   end
 
-  def games_meta_location(city_country_map)
-    labels = []
-    labels << params[:city] if params[:city].present?
-    labels << country_name_for(effective_country_code(city_country_map)) if effective_country_code(city_country_map).present?
-    labels.uniq.join(", ").presence
+  def games_meta_location
+    [ params[:city].presence, (country_name_for(params[:country]) if params[:country].present?) ].compact.uniq.join(", ").presence
   end
 end

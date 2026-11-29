@@ -458,9 +458,11 @@ en:
       quick_court: "\U0001F3DF Find court"
       quick_court_message: Find me a court
       quick_coach: "\U0001F468‍\U0001F3EB Find coach"
+      sign_in_required: Sign in to use the AI assistant.
       quick_coach_message: Find me a coach
       quick_record: "\U0001F4DD Record result"
       placeholder: Ask me anything...
+      menu: "← Menu"
       connection_error: Connection error. Try again.
     index:
       count:
@@ -469,21 +471,26 @@ en:
         many: "%{count} games"
         other: "%{count} games"
   play_requests:
-    home_title: Looking for a partner, coach or court
+    home_title: Looking for a partner, coach or court, or offering a slot
     kinds:
       partner: Looking for a partner
       coach: Looking for a coach
       court: Looking for a court
-    import: Create from post
-    import_hint: Paste a Threads link or embed code and attach a screenshot or paste the post text.
+      slot: Offering a court slot
+    import: "\U0001F9F5 Share a search from Threads"
+    import_hint: Share a post from someone looking for a partner, coach or court, or offering a court slot. Paste the Threads link or embed code and attach a screenshot or paste the post text.
     attach_screenshot: Attach screenshot
     invalid_screenshot: Attach a PNG, JPEG or WebP screenshot up to 8 MB.
-    sign_in_to_import: Sign in to create a request from Threads.
     draft_ready: Review the details before publishing.
     draft_incomplete: Fill in the draft below, or send the post text or a screenshot for AI to read.
     draft_title: Request from Threads
     kind: Request type
     city: City
+    city_hint: Pick from the list or type a new city.
+    new_city_admin_notice: "New city pending approval: %{city}"
+    approve_city: Approve city
+    city_approved: City added to the directory.
+    invalid_country: Choose a valid country.
     sport: Sport
     skill_level: Level or rating
     description: Description
@@ -586,7 +593,7 @@ en:
     onboarding:
       title: Set up your GetCourt
       description: A few steps and the games you see will match where and how you play.
-      dismiss: Hide
+      dismiss: Skip
       progress: "%{done} of %{total} done"
       items:
         city:

@@ -38,6 +38,17 @@ module Telegram
       )
     end
 
+    def self.notify_new_city(play_request, base_url:)
+      host = base_url.to_s.presence || ENV["APP_HOST"].to_s.presence
+      return if host.blank?
+
+      send_message(
+        :admin_new_city,
+        city: play_request.city,
+        url: "#{host}/play_requests/#{play_request.id}"
+      )
+    end
+
     def self.notify_ugc_report(target_type:, target_id:, author:, reporter:, reason:, url:)
       res = send_message(
         :admin_ugc_report,

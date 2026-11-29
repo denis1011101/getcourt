@@ -2,22 +2,28 @@ class AiChatController < ApplicationController
   skip_before_action :authenticate_user!
 
   def chat
+    return render_sign_in_required unless current_user
+
     message = params[:message].to_s.strip
     source_url = PlayRequest.source_from(message)
-    if source_url || params[:screenshot].present? || params[:import_post] == "1"
+    if source_url || params[:import_post] == "1"
       source_url ||= PlayRequest.source_from(params[:draft_source_url])
       return draft_from_post(message, source_url)
     end
 
-    return render json: { error: "Message is required" }, status: :unprocessable_entity if message.blank?
+    screenshot = params[:screenshot].presence
+    return render json: { error: "Message is required" }, status: :unprocessable_entity if message.blank? && screenshot.nil?
+    if screenshot && !Ai::ThreadsPostDraft.accepts?(screenshot)
+      return render json: { error: t("play_requests.invalid_screenshot") }, status: :unprocessable_entity
+    end
 
     locale = I18n.locale.to_s
     service = Ai::AssistantService.new(current_user)
     history = Ai::ChatContextStore.fetch(channel: :web, key: request.session.id)
 
     begin
-      reply = service.chat(message, locale: locale, history: history)
-      Ai::ChatContextStore.append(channel: :web, key: request.session.id, user_message: message, assistant_message: reply)
+      reply = service.chat(message.presence || "See the attached screenshot.", locale: locale, history: history, screenshot: screenshot)
+      Ai::ChatContextStore.append(channel: :web, key: request.session.id, user_message: [ message, ("[screenshot attached]" if screenshot) ].compact_blank.join("\n"), assistant_message: reply)
       render json: {
         reply: reply,
         reply_html: helpers.link_telegram_usernames(reply, link_class: "text-indigo-600 dark:text-indigo-300 hover:underline")
@@ -30,11 +36,12 @@ class AiChatController < ApplicationController
 
   private
 
-  def draft_from_post(message, source_url)
-    unless current_user
-      return render json: { reply_html: helpers.link_to(t("play_requests.sign_in_to_import"), new_session_path, class: "underline") }, status: :unauthorized
-    end
+  def render_sign_in_required
+    text = t("games.ai_chat.sign_in_required")
+    render json: { reply: text, reply_html: helpers.link_to(text, new_session_path, class: "underline") }, status: :unauthorized
+  end
 
+  def draft_from_post(message, source_url)
     screenshot = params[:screenshot]
     if screenshot && !Ai::ThreadsPostDraft.accepts?(screenshot)
       return render json: { error: t("play_requests.invalid_screenshot") }, status: :unprocessable_entity

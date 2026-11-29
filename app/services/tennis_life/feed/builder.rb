@@ -1,7 +1,7 @@
 module TennisLife
   module Feed
     class Builder
-      CACHE_VERSION = 3
+      CACHE_VERSION = 4
       # Куда встаёт ведущий турнир табло: третья карточка, чтобы табло было на
       # первом экране, а не на 32-й позиции, куда его отправляет интерливер с
       # одной-двумя карточками против сотен постов.
@@ -17,6 +17,7 @@ module TennisLife
         Sources::Players,
         Sources::UpcomingGames,
         Sources::UrgentSearches,
+        Sources::PlayRequests,
         Sources::Tournaments,
         Sources::FeaturedMatch,
         Sources::Scoreboard,
