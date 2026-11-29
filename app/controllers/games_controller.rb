@@ -16,9 +16,9 @@ class GamesController < ApplicationController
     @sports = SportCatalog::SPORTS
     @skill_levels = Game.where.not(skill_level: [ nil, "" ]).distinct.order(:skill_level).pluck(:skill_level)
 
-    court_city_names = Court.where.not(city_name: [ nil, "" ]).distinct.pluck(:city_name) +
-                       PlayRequest.open.where.not(city: [ nil, "" ]).distinct.pluck(:city)
-    city_country_map = city_country_map_for(court_city_names)
+    all_location_cities = Court.where.not(city_name: [ nil, "" ]).distinct.pluck(:city_name) +
+                          PlayRequest.open.where.not(city: [ nil, "" ]).distinct.pluck(:city)
+    city_country_map = city_country_map_for(all_location_cities)
     normalize_location_params!(city_country_map)
 
     canonical_path = canonical_games_path_for(city_country_map)
@@ -26,7 +26,10 @@ class GamesController < ApplicationController
       redirect_to canonical_path, status: :moved_permanently and return
     end
 
-    prepare_location_filters(court_city_names)
+    active_city_names = Game.joins(:court).where.not(courts: { city_name: [ nil, "" ] }).distinct.pluck("courts.city_name") +
+                        PlayRequest.open.where.not(city: [ nil, "" ]).distinct.pluck(:city)
+    active_city_names << params[:city] if params[:city].present?
+    prepare_location_filters(active_city_names)
     @canonical_games_url = "https://#{ApplicationHelper.canonical_host_for(request)}#{canonical_path || request.path}"
     @games_meta_title = games_meta_title_for(city_country_map)
     @games_meta_description = games_meta_description_for(city_country_map)

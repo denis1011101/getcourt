@@ -169,14 +169,24 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     get root_path(sport: "Padel")
     assert_select "#play-requests", count: 0
 
+    closed = PlayRequest.create!(attributes(kind: "court").merge(user: @respondent, city: "ClosedCity", source_url: "#{SOURCE}closed", published_at: Time.current, closed_at: Time.current))
+    empty_court = Court.create!(name: "Empty Court", moderation_status: "approved", city_name: "EmptyCourtCity")
+
     get root_path
     assert_select "select[name='city'] option", text: "Ubud"
+    assert_select "select[name='city'] option", text: "ClosedCity", count: 0
+    assert_select "select[name='city'] option", text: "EmptyCourtCity", count: 0
     filters = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-location-filters-country-cities-value]")["data-location-filters-country-cities-value"])
     assert_includes filters[""], "Ubud"
+    assert_not_includes filters[""], "ClosedCity"
+    assert_not_includes filters[""], "EmptyCourtCity"
 
     get root_path(country: "JP")
     follow_redirect! if response.redirect?
     assert_select "#play-requests", count: 0
+  ensure
+    empty_court&.destroy
+    closed&.destroy
   end
 
   private
