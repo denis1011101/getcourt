@@ -458,6 +458,7 @@ en:
       quick_court: "\U0001F3DF Find court"
       quick_court_message: Find me a court
       quick_coach: "\U0001F468‍\U0001F3EB Find coach"
+      sign_in_required: Sign in to use the AI assistant.
       quick_coach_message: Find me a coach
       quick_record: "\U0001F4DD Record result"
       placeholder: Ask me anything...
@@ -479,7 +480,6 @@ en:
     import_hint: Share a post from someone looking for a partner, coach or court, or offering a court slot. Paste the Threads link or embed code and attach a screenshot or paste the post text.
     attach_screenshot: Attach screenshot
     invalid_screenshot: Attach a PNG, JPEG or WebP screenshot up to 8 MB.
-    sign_in_to_import: Sign in to create a request from Threads.
     draft_ready: Review the details before publishing.
     draft_incomplete: Fill in the draft below, or send the post text or a screenshot for AI to read.
     draft_title: Request from Threads

@@ -4,6 +4,47 @@ require "support/cache_helper"
 class AiChatControllerTest < ActionDispatch::IntegrationTest
   include CacheHelper
 
+  setup do
+    @user = User.create!(email: "ai-chat-user@example.com", name: "AI Chat")
+    post session_url, params: { email: @user.email }
+  end
+
+  test "guest is asked to sign in and the assistant is not called" do
+    reset!
+    stub_singleton(Ai::AssistantService, :new, ->(_user) { raise "assistant must not be used" }) do
+      post ai_chat_path, params: { message: "Find me an opponent" }, as: :json
+    end
+
+    assert_response :unauthorized
+    assert_includes response.parsed_body["reply_html"], new_session_path
+  end
+
+  test "a screenshot can be attached to a regular question" do
+    received = nil
+    fake_service = Object.new
+    fake_service.define_singleton_method(:chat) do |message, **kwargs|
+      received = { message: message, screenshot: kwargs[:screenshot] }
+      "I see it"
+    end
+
+    Tempfile.create([ "chat", ".png" ]) do |image|
+      image.binmode
+      image.write("\x89PNG\r\n\x1A\n".b)
+      image.flush
+      upload = Rack::Test::UploadedFile.new(image.path, "image/png")
+      with_memory_cache do
+        stub_singleton(Ai::AssistantService, :new, ->(_user) { fake_service }) do
+          post ai_chat_path, params: { message: "What is this?", screenshot: upload }
+        end
+      end
+    end
+
+    assert_response :success
+    assert_equal "I see it", response.parsed_body["reply"]
+    assert_equal "What is this?", received[:message]
+    assert_not_nil received[:screenshot]
+  end
+
   test "returns error for blank message" do
     post ai_chat_path, params: { message: "" }, as: :json
     assert_response :unprocessable_entity

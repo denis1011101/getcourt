@@ -462,6 +462,7 @@ es:
       quick_court: "\U0001F3DF Buscar pista"
       quick_court_message: Búscame una pista
       quick_coach: "\U0001F468‍\U0001F3EB Buscar entrenador"
+      sign_in_required: Inicia sesión para usar el asistente de IA.
       quick_coach_message: Búscame un entrenador
       quick_record: "\U0001F4DD Registrar resultado"
       placeholder: Pregúntame lo que quieras...
@@ -483,7 +484,6 @@ es:
     import_hint: Comparte la publicación de alguien que busca compañero, entrenador o pista, u ofrece un horario libre. Pega el enlace o código de inserción de Threads y adjunta una captura o el texto de la publicación.
     attach_screenshot: Adjuntar captura
     invalid_screenshot: Adjunta una captura PNG, JPEG o WebP de hasta 8 MB.
-    sign_in_to_import: Inicia sesión para crear una solicitud desde Threads.
     draft_ready: Revisa los datos antes de publicar.
     draft_incomplete: Rellena el borrador o envía el texto de la publicación o una captura para que la IA lo lea.
     draft_title: Solicitud desde Threads

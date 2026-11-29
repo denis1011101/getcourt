@@ -140,6 +140,8 @@ Score: 6:2 6:3"
             <span data-ai-chat-target="attachmentLabel" class="block truncate"><%= t("play_requests.attach_screenshot") %></span>
           </label>
           <button type="button" data-ai-chat-target="removeAttachment" data-action="ai-chat#removeAttachment" class="hidden shrink-0 cursor-pointer hover:underline"><%= t("common.remove") %></button>
+        <% else %>
+          <%= link_to t("play_requests.attach_screenshot"), new_session_path, class: "min-w-0 truncate hover:underline" %>
         <% end %>
       </div>
     </form>
