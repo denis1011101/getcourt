@@ -471,7 +471,7 @@ en:
         many: "%{count} games"
         other: "%{count} games"
   play_requests:
-    home_title: Looking for a partner, coach or court, or offering a slot
+    threads_label: Looking from Threads
     kinds:
       partner: Looking for a partner
       coach: Looking for a coach
@@ -749,6 +749,9 @@ en:
     location_filters:
       any_country: Any country
       any_city: Any city
+      clear_country: Clear country
+      clear_city: Clear city
+      reset_filters: Reset filters
     moment_logo_alt: Moment · hookah space
   geocoding:
     quota_exceeded: 'Google geocoding quota exceeded for today (limit: %{limit}).

@@ -1,5 +1,12 @@
 <%# compact: true renders the filters on a plain background (no hero behind them). %>
 <% compact = local_assigns.fetch(:compact, false) %>
+<% game_filters = local_assigns[:game_filters] %>
+<% clear_button_classes = "absolute inset-y-0 right-0 w-11 cursor-pointer rounded-r-full text-violet-700 transition-colors hover:text-fuchsia-700 focus-visible:text-fuchsia-700 dark:text-violet-300 dark:hover:text-fuchsia-300 dark:focus-visible:text-fuchsia-300" %>
+<% clear_icon = capture do %>
+  <svg class="mx-auto h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+    <path stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/>
+  </svg>
+<% end %>
 <% select_classes = if compact
      "w-full rounded-full border border-gray-200 bg-white py-2 text-sm text-gray-900 shadow-sm focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 appearance-none dark:border-white/10 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-indigo-500/20"
    else
@@ -14,6 +21,9 @@
      data-controller="location-filters"
      data-location-filters-country-cities-value="<%= country_cities_map_for_select.to_json %>">
   <%= form_with url: url, method: :get, local: true, class: "flex flex-col sm:flex-row gap-2 w-full" do |f| %>
+    <% game_filters&.each do |name, value| %>
+      <%= f.hidden_field name, value: value, id: nil %>
+    <% end %>
     <div class="relative flex-shrink-0">
       <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
@@ -21,15 +31,23 @@
       <%= f.select :country,
             options_for_select(countries, selected_country),
             { include_blank: t("shared.location_filters.any_country") },
-            class: "#{select_classes} pl-9 pr-4",
+            class: "#{select_classes} pl-9 #{game_filters ? 'pr-11' : 'pr-4'}",
             data: { action: "change->location-filters#countryChanged", location_filters_target: "country" } %>
+      <% if game_filters %>
+        <%= tag.button clear_icon, type: "button", hidden: selected_country.blank?, aria: { label: t("shared.location_filters.clear_country") },
+              class: clear_button_classes, data: { action: "location-filters#clearCountry", location_filters_target: "clearCountry" } %>
+      <% end %>
     </div>
     <div class="relative flex-1">
       <%= f.select :city,
             options_for_select(cities, selected_city),
             { include_blank: t("shared.location_filters.any_city") },
-            class: "#{select_classes} px-4",
-            data: { location_filters_target: "city", placeholder: t("shared.location_filters.any_city") } %>
+            class: "#{select_classes} pl-4 #{game_filters ? 'pr-11' : 'pr-4'}",
+            data: { action: "change->location-filters#updateClearButtons", location_filters_target: "city", placeholder: t("shared.location_filters.any_city") } %>
+      <% if game_filters %>
+        <%= tag.button clear_icon, type: "button", hidden: selected_city.blank?, aria: { label: t("shared.location_filters.clear_city") },
+              class: clear_button_classes, data: { action: "location-filters#clearCity", location_filters_target: "clearCity" } %>
+      <% end %>
     </div>
     <%= f.submit t("common.search"), class: submit_classes %>
   <% end %>

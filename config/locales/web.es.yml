@@ -475,7 +475,7 @@ es:
         many: "%{count} partidos"
         other: "%{count} partidos"
   play_requests:
-    home_title: Buscan compañero, entrenador o pista, u ofrecen un horario
+    threads_label: Búsqueda en Threads
     kinds:
       partner: Busca compañero de juego
       coach: Busca entrenador
@@ -756,6 +756,9 @@ es:
     location_filters:
       any_country: Cualquier país
       any_city: Cualquier ciudad
+      clear_country: Quitar país
+      clear_city: Quitar ciudad
+      reset_filters: Restablecer filtros
     moment_logo_alt: Moment · espacio de cachimba
   geocoding:
     quota_exceeded: 'Se ha superado la cuota diaria de geocodificación de Google (límite:

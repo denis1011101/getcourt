@@ -1,6 +1,8 @@
 <% content_for :meta_title, @games_meta_title %>
 <% content_for :meta_description, @games_meta_description %>
 <% content_for :canonical_url, @canonical_games_url %>
+<% game_filters = params.permit(:sport, :skill_level, :with_spots, :my_games, :looking_for_players, :tournament_games).compact_blank %>
+<% play_requests = @pagy.page == 1 ? @play_requests : [] %>
 <div class="max-w-6xl mx-auto">
   <%= render "shared/homepage_banner", featured_match: @featured_match %>
   <%# Главный матч большого тенниса по табло; пусто, пока на главных турнирах ничего нет. %>
@@ -34,32 +36,13 @@
             countries: @countries,
             cities: @cities,
             selected_country: params[:country],
-            selected_city: params[:city] %>
+            selected_city: params[:city],
+            game_filters: game_filters %>
     </div>
   </div>
 
   <% if current_user.present? %>
     <%= render "shared/user_onboarding" %>
-  <% end %>
-
-  <% if @play_requests.any? %>
-    <section id="play-requests" class="mb-8">
-      <h2 class="mb-3 text-xl font-semibold text-gray-900 dark:text-slate-100"><%= t("play_requests.home_title") %></h2>
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <% @play_requests.each do |play_request| %>
-          <article class="relative flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40">
-            <p class="text-sm text-gray-500 dark:text-slate-400"><%= [play_request.city, play_request.sport, (User.skill_level_label(play_request.skill_level) if play_request.skill_level.present?)].compact.join(" · ") %></p>
-            <h3 class="font-semibold text-gray-900 dark:text-slate-100"><%= link_to t("play_requests.kinds.#{play_request.kind}"), play_request_path(play_request), class: "hover:underline after:absolute after:inset-0 after:content-['']" %></h3>
-            <p class="line-clamp-3 break-words text-sm text-gray-700 dark:text-slate-300"><%= play_request.description %></p>
-            <div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm text-indigo-700 dark:text-indigo-300">
-              <%= link_to t(can_manage?(play_request) ? "play_requests.responses" : "play_requests.respond"), play_request_path(play_request, anchor: "respond"), class: "relative z-10 font-semibold hover:underline" %>
-              <%= link_to t("play_requests.original_post"), play_request.source_url, target: "_blank", rel: "noopener noreferrer", class: "relative z-10 hover:underline" %>
-            </div>
-          </article>
-        <% end %>
-      </div>
-      <%= render "shared/pagy", pagy: @play_requests_pagy %>
-    </section>
   <% end %>
 
   <div class="mb-6">
@@ -78,23 +61,8 @@
         <% if params[:city].present? %>
           <%= f.hidden_field :city, value: params[:city] %>
         <% end %>
-        <% if params[:sport].present? %>
-          <%= f.hidden_field :sport, value: params[:sport] %>
-        <% end %>
-        <% if params[:skill_level].present? %>
-          <%= f.hidden_field :skill_level, value: params[:skill_level] %>
-        <% end %>
-        <% if params[:with_spots].present? %>
-          <%= f.hidden_field :with_spots, value: params[:with_spots] %>
-        <% end %>
-        <% if params[:my_games].present? %>
-          <%= f.hidden_field :my_games, value: params[:my_games] %>
-        <% end %>
-        <% if params[:looking_for_players].present? %>
-          <%= f.hidden_field :looking_for_players, value: params[:looking_for_players] %>
-        <% end %>
-        <% if params[:tournament_games].present? %>
-          <%= f.hidden_field :tournament_games, value: params[:tournament_games] %>
+        <% game_filters.each do |name, value| %>
+          <%= f.hidden_field name, value: value %>
         <% end %>
 
         <!-- My Games chip (only for authenticated users) -->
@@ -151,7 +119,7 @@
         <% looking_active = params[:looking_for_players].present? %>
         <button type="submit" name="looking_for_players" value="<%= looking_active ? '' : '1' %>"
                 class="flex-shrink-0 rounded-full px-4 py-2 text-sm font-medium border transition
-                       <%= looking_active ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400 dark:bg-slate-800 dark:text-slate-200 dark:border-white/10 dark:hover:border-white/25' %>">
+                       <%= looking_active ? 'bg-fuchsia-700 text-white border-fuchsia-700' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400 dark:bg-slate-800 dark:text-slate-200 dark:border-white/10 dark:hover:border-white/25' %>">
           <span class="inline-flex items-center gap-1">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0"/>
@@ -175,10 +143,10 @@
         </button>
       <% end %>
 
-      <% if params[:country].present? || params[:sport].present? || params[:skill_level].present? || params[:city].present? || params[:with_spots].present? || params[:my_games].present? || params[:looking_for_players].present? || params[:tournament_games].present? %>
-        <%= link_to root_path, class: "flex-shrink-0 rounded-full px-4 py-2 text-sm font-medium border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition" do %>
+      <% if game_filters.present? || params[:country].present? || params[:city].present? %>
+        <%= link_to root_path, aria: { label: t("shared.location_filters.reset_filters") }, class: "flex-shrink-0 rounded-full px-4 py-2 text-sm font-medium border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition" do %>
           <span class="inline-flex items-center gap-1">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
             </svg>
             <%= t("common.reset") %>
@@ -198,7 +166,8 @@
   <% active_filters << t("games.index.tournament_games") if params[:tournament_games].present? %>
 
   <%= render "shared/results_summary", count: @games.size, label: t("games.index.count", count: @pagy&.count || @games.size), filters: active_filters do %>
-    <%= link_to (user_signed_in? ? new_game_path : new_session_path), class: "hidden md:inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition" do %>
+    <% create_game_display = @games.empty? && play_requests.any? ? "inline-flex" : "hidden md:inline-flex" %>
+    <%= link_to (user_signed_in? ? new_game_path : new_session_path), class: "#{create_game_display} items-center gap-1.5 rounded-full bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition" do %>
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
       </svg>
@@ -207,7 +176,7 @@
   <% end %>
 
   <!-- Games grid -->
-  <% if @games.empty? %>
+  <% if @games.empty? && play_requests.empty? %>
     <div class="rounded-2xl border-2 border-dashed border-gray-200 p-12 text-center dark:border-white/10">
       <svg class="mx-auto w-12 h-12 text-gray-300 mb-3" fill="none" stroke="currentColor" stroke-width="1" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"/>
@@ -217,14 +186,46 @@
       <%= link_to t("games.index.create_game"), (user_signed_in? ? new_game_path : new_session_path), class: "inline-flex items-center gap-1.5 mt-4 rounded-full bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition" %>
     </div>
   <% else %>
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    <%= tag.div id: ("play-requests" if play_requests.any?), class: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5" do %>
+      <% play_requests.each do |play_request| %>
+        <% request_title = t("play_requests.kinds.#{play_request.kind}") %>
+        <% description_id = dom_id(play_request, :description) %>
+        <article class="flex min-w-0 flex-col gap-2 self-start rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40">
+          <span class="self-start rounded-full bg-fuchsia-50 px-2.5 py-0.5 text-xs font-medium text-fuchsia-800 dark:bg-fuchsia-500/15 dark:text-fuchsia-200"><%= t("play_requests.threads_label") %></span>
+          <p class="text-sm text-gray-500 dark:text-slate-400"><%= [play_request.city, play_request.sport, (User.skill_level_label(play_request.skill_level) if play_request.skill_level.present?)].compact.join(" · ") %></p>
+          <div class="space-y-2" data-controller="play-request-description">
+            <h3 class="flex items-center gap-1 font-semibold text-gray-900 dark:text-slate-100">
+              <%= link_to request_title, play_request_path(play_request), class: "hover:underline", data: { play_request_description_target: "link" } %>
+              <button type="button" hidden aria-expanded="false" aria-controls="<%= description_id %>" aria-label="<%= request_title %>"
+                      class="group inline-flex items-center gap-1 text-left cursor-pointer"
+                      data-play-request-description-target="toggle" data-action="play-request-description#toggle">
+                <span class="group-aria-expanded:hidden"><%= request_title %></span>
+                <svg class="h-4 w-4 shrink-0 text-gray-500 group-aria-expanded:rotate-180 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/>
+                </svg>
+              </button>
+            </h3>
+            <p id="<%= description_id %>" class="line-clamp-1 whitespace-pre-line break-words text-sm text-gray-700 md:line-clamp-3 dark:text-slate-300" data-play-request-description-target="description"><%= play_request.description %></p>
+          </div>
+          <div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm text-indigo-700 dark:text-indigo-300">
+            <%= link_to t(can_manage?(play_request) ? "play_requests.responses" : "play_requests.respond"), play_request_path(play_request, anchor: "respond"), class: "font-semibold hover:underline" %>
+            <%= link_to t("play_requests.original_post"), play_request.source_url, target: "_blank", rel: "noopener noreferrer", class: "hover:underline" %>
+          </div>
+        </article>
+      <% end %>
       <% @games.each do |game| %>
         <%= render partial: "games/card", locals: { game: game } %>
       <% end %>
-    </div>
+    <% end %>
   <% end %>
 
   <%= render "shared/pagy", pagy: @pagy %>
+  <% if play_requests.any? && @play_requests_pagy.pages > 1 %>
+    <div class="mt-8 text-center" role="group" aria-label="<%= t("play_requests.threads_label") %>">
+      <p class="text-sm font-medium text-gray-500 dark:text-slate-400"><%= t("play_requests.threads_label") %></p>
+      <%= render "shared/pagy", pagy: @play_requests_pagy %>
+    </div>
+  <% end %>
 </div>
 
 <%= render "games/ai_chat_widget" %>

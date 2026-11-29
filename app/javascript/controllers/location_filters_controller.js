@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["country", "city"]
+  static targets = ["country", "city", "clearCountry", "clearCity"]
   static values = { countryCities: Object }
 
   connect() {
@@ -10,6 +10,29 @@ export default class extends Controller {
 
   countryChanged() {
     this.syncCityOptions()
+  }
+
+  updateClearButtons() {
+    if (this.hasClearCountryTarget) this.clearCountryTarget.hidden = !this.countryTarget.value
+    if (this.hasClearCityTarget) this.clearCityTarget.hidden = !this.cityTarget.value
+  }
+
+  clearCountry() {
+    this.countryTarget.value = ""
+    this.cityTarget.value = ""
+    this.syncCityOptions()
+    this.submitLocation(this.countryTarget)
+  }
+
+  clearCity() {
+    this.cityTarget.value = ""
+    this.updateClearButtons()
+    this.submitLocation(this.cityTarget)
+  }
+
+  submitLocation(field) {
+    field.focus()
+    field.form.requestSubmit()
   }
 
   syncCityOptions() {
@@ -31,6 +54,7 @@ export default class extends Controller {
     } else {
       this.cityTarget.value = ""
     }
+    this.updateClearButtons()
   }
 
   buildOption(value, label) {
