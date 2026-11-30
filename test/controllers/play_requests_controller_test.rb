@@ -140,6 +140,58 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#play-requests", count: 0
   end
 
+  test "a Threads card disappears 24 hours after publication" do
+    freeze_time do
+      request = PlayRequest.create!(attributes(kind: "partner").merge(
+        user: @publisher, created_at: 2.days.ago, published_at: 24.hours.ago + 1.second
+      ))
+
+      get root_path
+      assert_select "#play-requests a[href='#{play_request_path(request)}']"
+
+      travel 1.second
+
+      get root_path
+      assert_select "#play-requests a[href='#{play_request_path(request)}']", count: 0
+      get play_request_path(request)
+      assert_response :not_found
+    end
+  end
+
+  test "purging expired Threads cards removes responses and preserves the converted game" do
+    freeze_time do
+      game = Game.create!(user: @publisher, court: courts(:one), date: Date.tomorrow,
+                          time: "18:00", comment: "Available on weekends")
+      attrs = attributes(kind: "partner").merge(user: @publisher)
+      expired = PlayRequest.create!(attrs.merge(published_at: 24.hours.ago, closed_at: 1.hour.ago, game: game))
+      response = expired.responses.create!(user: @respondent, message: "Can play")
+      expired_draft = PlayRequest.create!(attrs.merge(source_url: "#{SOURCE}-draft", created_at: 24.hours.ago))
+      active = PlayRequest.create!(attrs.merge(source_url: "#{SOURCE}-active", published_at: 24.hours.ago + 1.second))
+
+      assert_difference("PlayRequest.count", -2) { PlayRequest.purge_expired }
+      assert_not PlayRequestResponse.exists?(response.id)
+      assert_not PlayRequest.exists?(expired.id)
+      assert_not PlayRequest.exists?(expired_draft.id)
+      assert PlayRequest.exists?(active.id)
+
+      get game_path(game)
+      assert_response :success
+      assert_select "[data-testid='game-comment']", text: /Available on weekends/
+    end
+  end
+
+  test "an expired Threads post can be published again before cleanup runs" do
+    expired = PlayRequest.create!(attributes(kind: "partner").merge(user: @publisher, published_at: 24.hours.ago))
+
+    sign_in_as(@publisher)
+    post play_requests_path, params: { play_request: attributes(kind: "partner") }
+
+    request = PlayRequest.find_by!(user: @publisher, source_url: SOURCE)
+    assert_redirected_to play_request_path(request)
+    assert_not_equal expired.id, request.id
+    assert request.open?
+  end
+
   test "a published partner request points to the game created from it" do
     sign_in_as(@publisher)
     post play_requests_path, params: { play_request: attributes(kind: "partner") }

@@ -1,5 +1,6 @@
 class PlayRequest < ApplicationRecord
   KINDS = %w[partner coach court slot].freeze
+  LIFETIME = 24.hours
   THREADS_URL = %r{https?://(?:www\.)?threads\.(?:com|net)/(?:@[\w.]+/post/|t/|share/)[\w-]+}i
   THREADS_SHARE_PATH = %r{\A/share/}i
 
@@ -19,7 +20,16 @@ class PlayRequest < ApplicationRecord
   validates :city, :skill_level, :court_name, length: { maximum: 100 }
   validates :description, length: { maximum: 500 }
 
-  scope :open, -> { where.not(published_at: nil).where(closed_at: nil) }
+  scope :open, -> { where(closed_at: nil).where(arel_table[:published_at].gt(LIFETIME.ago)) }
+  scope :expired, -> do
+    cutoff = LIFETIME.ago
+    where(published_at: ..cutoff).or(where(published_at: nil, created_at: ..cutoff))
+  end
+
+  def self.purge_expired
+    # The response foreign key cascades when its request is deleted.
+    expired.in_batches.delete_all
+  end
 
   def self.source_from(text)
     links = text.to_s.scan(THREADS_URL)
@@ -62,11 +72,16 @@ class PlayRequest < ApplicationRecord
   end
 
   def open?
-    published_at.present? && closed_at.nil?
+    published_at.present? && closed_at.nil? && !expired?
+  end
+
+  def expired?
+    started_at = published_at || created_at
+    started_at.present? && started_at <= LIFETIME.ago
   end
 
   def convertible?
-    kind == "partner" && closed_at.nil?
+    kind == "partner" && closed_at.nil? && !expired?
   end
 
   def game_attributes
