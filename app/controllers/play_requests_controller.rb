@@ -16,6 +16,7 @@ class PlayRequestsController < ApplicationController
     end
 
     @play_request.published_at = Time.current unless for_game
+    PlayRequest.expired.where(user: current_user, source_url: @play_request.source_url).delete_all
     return render :draft, status: :unprocessable_entity unless @play_request.save
 
     notify_new_city_if_needed(@play_request)
@@ -100,6 +101,7 @@ class PlayRequestsController < ApplicationController
 
   def set_play_request
     @play_request = PlayRequest.find(params[:id])
+    raise ActiveRecord::RecordNotFound if @play_request.expired?
     return if @play_request.published_at.present? || can_manage?(@play_request)
 
     raise ActiveRecord::RecordNotFound
