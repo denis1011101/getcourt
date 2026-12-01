@@ -472,6 +472,9 @@ en:
         other: "%{count} games"
   play_requests:
     threads_label: Looking from Threads
+    count:
+      one: "%{count} request"
+      other: "%{count} requests"
     kinds:
       partner: Looking for a partner
       coach: Looking for a coach
