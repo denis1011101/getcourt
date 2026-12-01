@@ -6,7 +6,7 @@
       </p>
     <% else %>
       <p class="text-sm text-gray-500" data-testid="results-summary">
-        <%= label %> <%= t("shared.results_summary.available") %>
+        <%= label %> <%= t("shared.results_summary.available") if local_assigns.fetch(:show_availability, true) %>
       </p>
     <% end %>
   </div>

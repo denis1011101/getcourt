@@ -165,7 +165,12 @@
   <% active_filters << t("games.index.looking_for_players") if params[:looking_for_players].present? %>
   <% active_filters << t("games.index.tournament_games") if params[:tournament_games].present? %>
 
-  <%= render "shared/results_summary", count: @games.size, label: t("games.index.count", count: @pagy&.count || @games.size), filters: active_filters do %>
+  <% game_count = @pagy.count %>
+  <% request_count = @play_requests_pagy.count %>
+  <% result_labels = [] %>
+  <% result_labels << t("games.index.count", count: game_count) if game_count.positive? || request_count.zero? %>
+  <% result_labels << t("play_requests.count", count: request_count) if request_count.positive? %>
+  <%= render "shared/results_summary", label: result_labels.join(" · "), filters: active_filters, show_availability: false do %>
     <% create_game_display = @games.empty? && play_requests.any? ? "inline-flex" : "hidden md:inline-flex" %>
     <%= link_to (user_signed_in? ? new_game_path : new_session_path), class: "#{create_game_display} items-center gap-1.5 rounded-full bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition" do %>
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

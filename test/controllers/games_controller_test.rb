@@ -334,7 +334,29 @@ class GamesControllerTest < ActionDispatch::IntegrationTest
     get root_url
 
     assert_response :success
-    assert_select "[data-testid='results-summary']", text: /#{initial_count + 11} games available/
+    assert_select "[data-testid='results-summary']", text: "#{initial_count + 11} games"
+  end
+
+  test "results summary counts all filtered requests alongside games" do
+    ([ "Padel" ] * 7 + [ "Tennis" ]).each_with_index do |sport, index|
+      PlayRequest.create!(
+        user: users(:one), kind: "partner", sport: sport, city: "Canggu",
+        description: "Looking for a partner", source_url: "https://www.threads.com/@player/post/summary#{index}",
+        published_at: Time.current
+      )
+    end
+
+    get root_url
+
+    assert_response :success
+    assert_select "[data-testid='results-summary']", text: "#{Game.count} games · 8 requests"
+    assert_select "#play-requests article", count: 6
+
+    get root_url(requests_page: 2, sport: "Padel")
+
+    assert_response :success
+    assert_select "[data-testid='results-summary']", text: "7 requests · Padel"
+    assert_select "#play-requests article", count: 1
   end
 
   test "index page 2 returns overflow games" do

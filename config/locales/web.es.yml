@@ -476,6 +476,9 @@ es:
         other: "%{count} partidos"
   play_requests:
     threads_label: Búsqueda en Threads
+    count:
+      one: "%{count} solicitud"
+      other: "%{count} solicitudes"
     kinds:
       partner: Busca compañero de juego
       coach: Busca entrenador

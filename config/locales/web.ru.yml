@@ -480,6 +480,11 @@ ru:
         other: "%{count} игры"
   play_requests:
     threads_label: Поиск в Threads
+    count:
+      one: "%{count} заявка"
+      few: "%{count} заявки"
+      many: "%{count} заявок"
+      other: "%{count} заявки"
     kinds:
       partner: Ищет партнёра
       coach: Ищет тренера
