@@ -66,16 +66,20 @@ class PlayRequestsController < ApplicationController
   def approve_city
     return head :forbidden unless current_user&.admin?
 
-    country_code = params[:country_code].to_s.strip.upcase
-    unless LocationFilters::COUNTRY_NAMES.key?(country_code)
-      return redirect_to @play_request, alert: t("play_requests.invalid_country"), status: :see_other
-    end
+    @city_approval = params.permit(:country_code, :region, :latitude, :longitude)
+    country_code = @city_approval[:country_code].to_s.strip.upcase
+    return city_approval_error(:invalid_country) unless LocationFilters::COUNTRY_NAMES.key?(country_code)
+
+    coordinates = city_coordinates
+    return city_approval_error(:invalid_coordinates) unless coordinates
+
+    region = @city_approval[:region].to_s.strip.presence
+    return city_approval_error(:invalid_region) if region && region.length > 100
 
     @play_request.with_lock do
       unless @play_request.known_city?
         city = City.find_or_create_by!(name: @play_request.city, country_code: country_code) do |entry|
-          entry.asciiname = City.fold_name(@play_request.city)
-          entry.population = 0
+          entry.assign_attributes(coordinates.merge(asciiname: City.fold_name(@play_request.city), population: 0, region: region))
         end
         @play_request.update!(city_record: city)
       end
@@ -85,6 +89,24 @@ class PlayRequestsController < ApplicationController
   end
 
   private
+
+  def city_coordinates
+    latitude = @city_approval[:latitude].to_s.strip
+    longitude = @city_approval[:longitude].to_s.strip
+    return {} if latitude.empty? && longitude.empty?
+
+    lat = BigDecimal(latitude, exception: false)
+    lng = BigDecimal(longitude, exception: false)
+    return unless lat&.between?(-90, 90) && lng&.between?(-180, 180)
+
+    { latitude: lat, longitude: lng }
+  end
+
+  def city_approval_error(key)
+    flash.now[:alert] = t("play_requests.#{key}")
+    prepare_responses
+    render :show, status: :unprocessable_entity
+  end
 
   def resolved_play_request_params
     city = City.find_by(id: params[:selected_city_id]) if params[:selected_city_id].present?

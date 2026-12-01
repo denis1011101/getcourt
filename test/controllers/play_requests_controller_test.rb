@@ -324,6 +324,36 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#play-requests a[href='#{play_request_path(req)}']"
   end
 
+  test "approving a location saves its region and coordinates" do
+    request = PlayRequest.create!(attributes(kind: "partner").merge(user: @publisher, city: "Canggu", published_at: Time.current))
+    admin = User.create!(email: "location-admin@example.com", name: "Admin", admin: true)
+    sign_in_as(admin)
+
+    get play_request_path(request)
+    assert_select "select[name='country_code'] option[value='BT']", text: "Bhutan"
+    assert_select "select[name='country_code'] option[value='ID']", text: "Indonesia"
+
+    geography = { country_code: "ID", region: " Bali ", latitude: "-8.6399", longitude: "115.1436" }
+    [ { longitude: "" }, { latitude: "115.1436" }, { longitude: "invalid" } ].each do |invalid|
+      assert_no_difference "City.count" do
+        post approve_city_play_request_path(request), params: geography.merge(invalid)
+      end
+      assert_response :unprocessable_entity
+      assert_select "input[name='region'][value=' Bali ']"
+    end
+    assert_nil request.reload.city_id
+
+    assert_difference "City.count", 1 do
+      post approve_city_play_request_path(request), params: geography
+    end
+    city = request.reload.city_record
+    assert_equal [ "ID", "Bali", BigDecimal("-8.6399"), BigDecimal("115.1436") ],
+                 city.values_at(:country_code, :region, :latitude, :longitude)
+
+    follow_redirect!
+    assert_select "header p", text: /Canggu, Bali · Indonesia/
+  end
+
   test "publishing with selected_city_id uses canonical city name and skips admin notification" do
     city = City.create!(name: "Sankt-Peterburg", country_code: "RU", population: 5_000_000)
     sign_in_as(@publisher)

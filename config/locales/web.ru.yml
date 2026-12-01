@@ -499,6 +499,12 @@ ru:
     approve_city: Подтвердить город
     city_approved: Город добавлен в справочник.
     invalid_country: Выберите страну из списка.
+    city_country: Страна
+    city_region: Регион
+    city_latitude: Широта
+    city_longitude: Долгота
+    invalid_coordinates: Введите обе координаты. Широта от −90 до 90, долгота от −180 до 180.
+    invalid_region: Введите название региона длиной до 100 символов.
     sport: Вид спорта
     skill_level: Уровень или рейтинг
     description: Описание

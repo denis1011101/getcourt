@@ -495,6 +495,12 @@ es:
     approve_city: Aprobar ciudad
     city_approved: Ciudad añadida al directorio.
     invalid_country: Elige un país válido.
+    city_country: País
+    city_region: Región
+    city_latitude: Latitud
+    city_longitude: Longitud
+    invalid_coordinates: Introduce ambas coordenadas. La latitud va de −90 a 90 y la longitud de −180 a 180.
+    invalid_region: Introduce una región de hasta 100 caracteres.
     sport: Deporte
     skill_level: Nivel o clasificación
     description: Descripción

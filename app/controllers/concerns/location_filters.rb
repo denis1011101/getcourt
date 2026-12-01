@@ -128,7 +128,7 @@ module LocationFilters
     "XK" => "Kosovo",
     "ZA" => "South Africa",
     "ZW" => "Zimbabwe"
-  }.freeze
+  }.reverse_merge(TZInfo::Country.all.to_h { |country| [ country.code, country.name ] }).freeze
 
   # Геокодер иногда отдаёт район города или название, которого нет в справочнике
   # City («T'bilisi», «Wien», «Beograd» — так Nominatim пишет их даже с
