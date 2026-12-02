@@ -17,7 +17,7 @@ module Ai
                     .where(coach: [ false, nil ])
                     .where.not(id: @user&.id)
         scope = scope.where(skill_level: skill_level.to_s.strip) if skill_level.to_s.strip.present?
-        users = scope.limit(5)
+        users = scope.order(Arel.sql("RANDOM()")).limit(5)
 
         if users.empty?
           return {

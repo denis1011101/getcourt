@@ -22,6 +22,7 @@ class Ai::Tools::FindOpponentToolTest < ActiveSupport::TestCase
         assert_equal [ [ "LOWER(city_name) LIKE LOWER(?)", "%Moscow%" ] ], relation.where_calls
         assert_equal [ { id: 99 } ], relation.where_not_calls
         assert_equal [ { coach: [ false, nil ] }, { skill_level: "beginner" } ], relation.extra_where_calls
+        assert_equal [ "RANDOM()" ], relation.order_calls
       end
     end
   end
@@ -63,13 +64,14 @@ class Ai::Tools::FindOpponentToolTest < ActiveSupport::TestCase
   private
 
   class FakeRelation
-    attr_reader :where_calls, :where_not_calls, :extra_where_calls
+    attr_reader :where_calls, :where_not_calls, :extra_where_calls, :order_calls
 
     def initialize(records)
       @records = records
       @where_calls = []
       @where_not_calls = []
       @extra_where_calls = []
+      @order_calls = []
     end
 
     def where(*args, **kwargs)
@@ -93,6 +95,11 @@ class Ai::Tools::FindOpponentToolTest < ActiveSupport::TestCase
     end
 
     def where_not_proxy
+      self
+    end
+
+    def order(clause)
+      @order_calls << clause
       self
     end
 
