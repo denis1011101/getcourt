@@ -86,7 +86,8 @@ export default class extends Controller {
     event.preventDefault()
     if (this.inputTarget.disabled) return
 
-    const message = this.inputTarget.value.trim()
+    const draft = this.inputTarget.value
+    const message = draft.trim()
     const screenshot = this.hasAttachmentTarget ? this.attachmentTarget.files[0] : null
     if (!message && !screenshot) return
 
@@ -98,6 +99,7 @@ export default class extends Controller {
 
     this.hideMenu()
     this.inputTarget.disabled = true
+    this.inputTarget.value = ""
     if (this.hasAttachmentTarget) this.attachmentTarget.disabled = true
     this.spinnerTarget.classList.remove("hidden")
     const displayMessage = /<blockquote\b/i.test(message)
@@ -105,6 +107,7 @@ export default class extends Controller {
       : message
     this.appendMessage("user", [displayMessage, screenshot?.name].filter(Boolean).join("\n"))
 
+    let sent = false
     try {
       const response = await fetch(this.urlValue, {
         method: "POST",
@@ -118,7 +121,7 @@ export default class extends Controller {
       this.appendMessage("assistant", data.reply || data.error || this.connectionErrorValue, data.reply_html)
       if (data.draft_html) this.appendDraft(data.draft_html)
       if (response.ok) {
-        this.inputTarget.value = ""
+        sent = true
         this.importing = data.needs_details === true
         this.draftSourceUrl = data.source_url
         if (this.hasAttachmentTarget) this.removeAttachment()
@@ -126,6 +129,7 @@ export default class extends Controller {
     } catch {
       this.appendMessage("assistant", this.connectionErrorValue)
     } finally {
+      this.inputTarget.value = sent ? "" : draft
       this.inputTarget.disabled = false
       if (this.hasAttachmentTarget) this.attachmentTarget.disabled = false
       this.spinnerTarget.classList.add("hidden")
