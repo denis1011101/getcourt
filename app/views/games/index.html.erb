@@ -53,7 +53,7 @@
 
     <!-- Filter chips -->
     <div class="mt-4 flex flex-wrap gap-2">
-      <%= form_with url: root_path, method: :get, local: true, id: "filter-form", class: "contents" do |f| %>
+      <%= form_with url: root_path, method: :get, local: true, id: "filter-form", class: "contents max-md:[&>button]:min-h-12" do |f| %>
         <!-- Hidden fields to preserve other filters -->
         <% if params[:country].present? %>
           <%= f.hidden_field :country, value: params[:country] %>
@@ -144,7 +144,7 @@
       <% end %>
 
       <% if game_filters.present? || params[:country].present? || params[:city].present? %>
-        <%= link_to root_path, aria: { label: t("shared.location_filters.reset_filters") }, class: "flex-shrink-0 rounded-full px-4 py-2 text-sm font-medium border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition" do %>
+        <%= link_to root_path, aria: { label: t("shared.location_filters.reset_filters") }, class: "flex-shrink-0 max-md:inline-flex max-md:min-h-12 max-md:items-center rounded-full px-4 py-2 text-sm font-medium border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition" do %>
           <span class="inline-flex items-center gap-1">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
@@ -172,7 +172,7 @@
   <% result_labels << t("play_requests.count", count: request_count) if request_count.positive? %>
   <%= render "shared/results_summary", label: result_labels.join(" · "), filters: active_filters, show_availability: false do %>
     <% create_game_display = @games.empty? && play_requests.any? ? "inline-flex" : "hidden md:inline-flex" %>
-    <%= link_to (user_signed_in? ? new_game_path : new_session_path), class: "#{create_game_display} items-center gap-1.5 rounded-full bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition" do %>
+    <%= link_to (user_signed_in? ? new_game_path : new_session_path), class: "#{create_game_display} max-md:min-h-12 items-center gap-1.5 rounded-full bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition" do %>
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
       </svg>
@@ -188,7 +188,7 @@
       </svg>
       <p class="text-gray-500 font-medium"><%= t("games.index.empty_title") %></p>
       <p class="text-gray-400 text-sm mt-1"><%= t("games.index.empty_subtitle") %></p>
-      <%= link_to t("games.index.create_game"), (user_signed_in? ? new_game_path : new_session_path), class: "inline-flex items-center gap-1.5 mt-4 rounded-full bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition" %>
+      <%= link_to t("games.index.create_game"), (user_signed_in? ? new_game_path : new_session_path), class: "inline-flex max-md:min-h-12 items-center gap-1.5 mt-4 rounded-full bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition" %>
     </div>
   <% else %>
     <%= tag.div id: ("play-requests" if play_requests.any?), class: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5" do %>
@@ -204,7 +204,7 @@
                 <span data-play-request-description-target="link"><%= request_title %></span>
               <% end %>
               <button type="button" hidden aria-expanded="false" aria-controls="<%= description_id %>" aria-label="<%= request_title %>"
-                      class="relative z-10 group inline-flex items-center gap-1 text-left cursor-pointer aria-expanded:ml-1"
+                      class="relative z-10 group inline-flex max-md:min-h-12 max-md:min-w-12 items-center gap-1 text-left cursor-pointer aria-expanded:ml-1"
                       data-play-request-description-target="toggle" data-action="play-request-description#toggle">
                 <span class="group-aria-expanded:hidden"><%= request_title %></span>
                 <svg class="h-4 w-4 shrink-0 text-gray-500 group-aria-expanded:rotate-180 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -215,8 +215,8 @@
             <p id="<%= description_id %>" class="line-clamp-1 whitespace-pre-line break-words text-sm text-gray-700 md:line-clamp-3 dark:text-slate-300" data-play-request-description-target="description"><%= play_request.description %></p>
           </div>
           <div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm text-indigo-700 dark:text-indigo-300">
-            <%= link_to t(can_manage?(play_request) ? "play_requests.responses" : "play_requests.respond"), play_request_path(play_request, anchor: "respond"), class: "relative z-10 font-semibold hover:underline" %>
-            <%= link_to t("play_requests.original_post"), play_request.source_url, target: "_blank", rel: "noopener noreferrer", class: "relative z-10 hover:underline" %>
+            <%= link_to t(can_manage?(play_request) ? "play_requests.responses" : "play_requests.respond"), play_request_path(play_request, anchor: "respond"), class: "relative z-10 max-md:inline-flex max-md:min-h-12 max-md:items-center font-semibold hover:underline" %>
+            <%= link_to t("play_requests.original_post"), play_request.source_url, target: "_blank", rel: "noopener noreferrer", class: "relative z-10 max-md:inline-flex max-md:min-h-12 max-md:items-center hover:underline" %>
           </div>
         </article>
       <% end %>
@@ -226,12 +226,10 @@
     <% end %>
   <% end %>
 
-  <%= render "shared/pagy", pagy: @pagy %>
+  <%= render "shared/pagy", pagy: @pagy, mobile_targets: true %>
   <% if play_requests.any? && @play_requests_pagy.pages > 1 %>
-    <div class="mt-8 text-center" role="group" aria-label="<%= t("play_requests.threads_label") %>">
-      <p class="text-sm font-medium text-gray-500 dark:text-slate-400"><%= t("play_requests.threads_label") %></p>
-      <%= render "shared/pagy", pagy: @play_requests_pagy %>
-    </div>
+    <%= render "shared/pagy", pagy: @play_requests_pagy, mobile_targets: true,
+          label: [t("shared.pagy.label"), t("play_requests.threads_label")].join(" · ") %>
   <% end %>
 </div>
 

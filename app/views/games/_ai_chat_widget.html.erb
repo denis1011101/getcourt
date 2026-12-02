@@ -1,14 +1,16 @@
 <%# Floating AI chat widget %>
 <div data-controller="ai-chat"
+     data-action="turbo:before-cache@document->ai-chat#prepareForCache"
      data-ai-chat-url-value="<%= ai_chat_path %>"
      data-ai-chat-connection-error-value="<%= t("games.ai_chat.connection_error") %>"
      data-ai-chat-import-hint-value="<%= t("play_requests.import_hint") %>"
      data-ai-chat-attachment-label-value="<%= t("play_requests.attach_screenshot") %>"
-     class="fixed left-3 z-50 md:bottom-6 md:left-auto md:right-8 flex flex-col items-end gap-3">
+     class="fixed right-3 z-50 md:bottom-6 md:right-8 flex flex-col items-end gap-3">
 
   <%# Chat panel %>
-  <div data-ai-chat-target="panel"
-       class="hidden w-full md:w-96 flex flex-col rounded-[1.5rem] overflow-hidden shadow-[0_20px_60px_rgba(79,70,229,0.25)] ring-1 ring-white/15 dark:shadow-[0_24px_70px_rgba(15,23,42,0.55)]">
+  <dialog id="ai-chat-panel" data-ai-chat-target="panel" aria-labelledby="ai-chat-title"
+          data-action="cancel->ai-chat#close:prevent keydown.esc->ai-chat#close:prevent"
+          class="relative m-0 hidden w-full md:w-96 flex flex-col rounded-[1.5rem] overflow-hidden shadow-[0_20px_60px_rgba(79,70,229,0.25)] ring-1 ring-white/15 dark:shadow-[0_24px_70px_rgba(15,23,42,0.55)]">
 
     <%# Header — gradient like the hero %>
     <div class="relative shrink-0 overflow-hidden bg-gradient-to-br from-indigo-600 via-indigo-500 to-purple-500 dark:from-indigo-900 dark:via-indigo-800 dark:to-fuchsia-800 px-4 py-2 md:py-4">
@@ -32,12 +34,12 @@
             </svg>
           </div>
           <div>
-            <p class="text-base md:text-sm font-semibold text-white leading-tight"><%= t("games.ai_chat.title") %></p>
+            <p id="ai-chat-title" class="text-base md:text-sm font-semibold text-white leading-tight"><%= t("games.ai_chat.title") %></p>
             <p class="text-xs md:text-[10px] text-white/60 leading-tight"><%= t("games.ai_chat.subtitle") %></p>
           </div>
         </div>
-        <button data-action="ai-chat#close"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-all cursor-pointer md:h-7 md:w-7"
+        <button type="button" data-action="ai-chat#close"
+                class="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-all cursor-pointer md:size-7"
                 aria-label="<%= t("common.close") %>">
           <svg class="size-5 md:size-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
@@ -144,7 +146,7 @@ Score: 6:2 6:3"
         <% end %>
       </div>
     </form>
-  </div>
+  </dialog>
 
   <%# Toggle button — matches "New" button style + shimmer %>
   <style>
@@ -152,17 +154,28 @@ Score: 6:2 6:3"
       max-height: min(30rem, calc(100dvh - 8rem));
     }
 
+    html:has([data-ai-chat-target="panel"]:modal) {
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    [data-ai-chat-target="panel"]:modal {
+      position: fixed;
+      inset: auto 0 calc(0.75rem + env(safe-area-inset-bottom) + var(--ai-chat-bottom-offset, 0px));
+      margin-inline: auto;
+      width: min(34rem, calc(100% - 1.5rem));
+      max-height: min(34rem, calc(var(--ai-chat-visible-height, 100dvh) - 1.5rem - env(safe-area-inset-bottom)));
+    }
+
+    [data-ai-chat-target="panel"]::backdrop {
+      background: rgb(15 23 42 / 45%);
+    }
+
     @media (width < 48rem) {
       [data-controller="ai-chat"] {
-        top: calc(100dvh - 5rem);
-        width: calc(100dvw - 1.5rem);
-        transform: translateY(-100%);
-      }
-      [data-ai-chat-target="panel"] {
-        max-height: min(34rem, calc(100dvh - 10rem));
+        bottom: calc(5rem + env(safe-area-inset-bottom));
       }
       [data-ai-chat-target="messages"] {
-        min-height: min(7.5rem, 14dvh);
         overflow-wrap: anywhere;
       }
       [data-ai-chat-target="messages"] .text-sm {
@@ -173,6 +186,7 @@ Score: 6:2 6:3"
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.5rem;
+        max-height: min(10rem, calc(var(--ai-chat-visible-height, 100dvh) * 0.32));
         overflow-y: auto;
         overscroll-behavior: contain;
       }
@@ -191,18 +205,6 @@ Score: 6:2 6:3"
       }
       [data-play-request-draft] summary {
         padding-block: 0.5rem;
-      }
-    }
-
-    @media (width < 48rem) and (height < 38rem) {
-      [data-ai-chat-open-value="true"] {
-        top: calc(100dvh - 0.75rem);
-      }
-      [data-ai-chat-open-value="true"] [data-ai-chat-target="panel"] {
-        max-height: calc(100dvh - 1.5rem);
-      }
-      [data-ai-chat-open-value="true"] [data-ai-chat-target="button"] {
-        display: none;
       }
     }
 
@@ -233,10 +235,10 @@ Score: 6:2 6:3"
       animation: ai-shimmer 5s ease-in-out infinite;
     }
   </style>
-  <button data-ai-chat-target="button"
+  <button type="button" data-ai-chat-target="button"
           data-action="ai-chat#toggle"
           class="ai-btn-shimmer relative overflow-hidden flex size-14 flex-col items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-lg transition-colors cursor-pointer md:size-12"
-          aria-label="<%= t("games.ai_chat.open") %>">
+          aria-label="<%= t("games.ai_chat.open") %>" aria-controls="ai-chat-panel" aria-expanded="false">
     <span class="relative z-10 text-sm md:text-xs font-bold tracking-wide leading-none">AI</span>
   </button>
 </div>

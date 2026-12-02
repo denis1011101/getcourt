@@ -1,17 +1,21 @@
 <% if pagy.pages > 1 %>
-  <nav class="flex items-center justify-center gap-1 mt-8 select-none" aria-label="<%= t("shared.pagy.label") %>">
+  <% mobile_targets = local_assigns[:mobile_targets] %>
+  <% page_size = mobile_targets ? "size-12 md:size-9" : "size-9" %>
+  <% arrow_size = "max-md:min-h-12 max-md:min-w-12" if mobile_targets %>
+  <nav class="flex items-center justify-center gap-1 mt-8 select-none <%= "max-md:flex-wrap max-md:gap-2" if mobile_targets %>"
+       aria-label="<%= local_assigns.fetch(:label) { t("shared.pagy.label") } %>">
 
     <%# Prev button %>
     <% if pagy.previous %>
       <%= link_to pagy_url_for(pagy, pagy.previous),
-            class: "flex items-center gap-1 px-3 py-2 rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" do %>
+            class: "flex items-center gap-1 px-3 py-2 #{arrow_size} rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" do %>
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
         </svg>
         <%= t("common.prev") %>
       <% end %>
     <% else %>
-      <span class="flex items-center gap-1 px-3 py-2 rounded-full text-sm font-medium text-gray-300 dark:text-slate-600 cursor-not-allowed">
+      <span class="flex items-center gap-1 px-3 py-2 <%= arrow_size %> rounded-full text-sm font-medium text-gray-300 dark:text-slate-600 cursor-not-allowed">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
         </svg>
@@ -26,7 +30,7 @@
 
     <% if start_page > 1 %>
       <%= link_to "1", pagy_url_for(pagy, 1),
-            class: "w-9 h-9 flex items-center justify-center rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" %>
+            class: "#{page_size} flex items-center justify-center rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" %>
       <% if start_page > 2 %>
         <span class="px-1 py-2 text-sm text-gray-400 dark:text-slate-500 leading-none">…</span>
       <% end %>
@@ -34,12 +38,12 @@
 
     <% (start_page..end_page).each do |item| %>
       <% if item == pagy.page %>
-        <span class="w-9 h-9 flex items-center justify-center rounded-full text-sm font-semibold bg-indigo-600 text-white border border-indigo-600">
+        <span class="<%= page_size %> flex items-center justify-center rounded-full text-sm font-semibold bg-indigo-600 text-white border border-indigo-600" aria-current="page">
           <%= item %>
         </span>
       <% else %>
         <%= link_to item.to_s, pagy_url_for(pagy, item),
-              class: "w-9 h-9 flex items-center justify-center rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" %>
+              class: "#{page_size} flex items-center justify-center rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" %>
       <% end %>
     <% end %>
 
@@ -48,20 +52,20 @@
         <span class="px-1 py-2 text-sm text-gray-400 dark:text-slate-500 leading-none">…</span>
       <% end %>
       <%= link_to pagy.pages.to_s, pagy_url_for(pagy, pagy.pages),
-            class: "w-9 h-9 flex items-center justify-center rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" %>
+            class: "#{page_size} flex items-center justify-center rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" %>
     <% end %>
 
     <%# Next button %>
     <% if pagy.next %>
       <%= link_to pagy_url_for(pagy, pagy.next),
-            class: "flex items-center gap-1 px-3 py-2 rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" do %>
+            class: "flex items-center gap-1 px-3 py-2 #{arrow_size} rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-600 transition" do %>
         <%= t("common.next") %>
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
         </svg>
       <% end %>
     <% else %>
-      <span class="flex items-center gap-1 px-3 py-2 rounded-full text-sm font-medium text-gray-300 dark:text-slate-600 cursor-not-allowed">
+      <span class="flex items-center gap-1 px-3 py-2 <%= arrow_size %> rounded-full text-sm font-medium text-gray-300 dark:text-slate-600 cursor-not-allowed">
         <%= t("common.next") %>
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>

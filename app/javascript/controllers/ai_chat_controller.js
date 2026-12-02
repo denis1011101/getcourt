@@ -14,16 +14,72 @@ export default class extends Controller {
     this.openValue = !this.openValue
   }
 
-  openValueChanged() {
-    this.panelTarget.classList.toggle("hidden", !this.openValue)
-    if (this.openValue) {
-      this.inputTarget.focus()
-      this.scrollToBottom()
+  openValueChanged(open) {
+    if (!open) {
+      this.hidePanel()
+      return
     }
+
+    const panel = this.panelTarget
+    panel.classList.remove("hidden")
+    this.buttonTarget.setAttribute("aria-expanded", "true")
+    if (window.matchMedia("(width < 48rem), (pointer: coarse) and (hover: none)").matches) {
+      panel.showModal()
+      this.watchViewport()
+    } else {
+      panel.show()
+      this.inputTarget.focus({ preventScroll: true })
+    }
+    this.scrollToBottom()
   }
 
   close() {
     this.openValue = false
+  }
+
+  prepareForCache() {
+    this.close()
+    this.hidePanel()
+  }
+
+  disconnect() {
+    this.viewportListeners?.abort()
+  }
+
+  hidePanel() {
+    this.viewportListeners?.abort()
+    const panel = this.panelTarget
+    panel.close()
+    panel.classList.add("hidden")
+    panel.style.removeProperty("--ai-chat-visible-height")
+    panel.style.removeProperty("--ai-chat-bottom-offset")
+    this.buttonTarget.setAttribute("aria-expanded", "false")
+  }
+
+  watchViewport() {
+    const viewport = window.visualViewport
+    if (!viewport) return
+
+    this.viewportListeners = new AbortController()
+    const options = { signal: this.viewportListeners.signal }
+    viewport.addEventListener("resize", this.updateViewport, options)
+    viewport.addEventListener("scroll", this.updateViewport, options)
+    window.addEventListener("resize", this.updateViewport, options)
+    this.updateViewport()
+  }
+
+  updateViewport = () => {
+    const viewport = window.visualViewport
+    const panel = this.panelTarget
+    const bottomOffset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+    panel.style.setProperty("--ai-chat-visible-height", `${viewport.height}px`)
+    panel.style.setProperty("--ai-chat-bottom-offset", `${bottomOffset}px`)
+  }
+
+  focusDesktopInput() {
+    if (this.panelTarget.open && !this.panelTarget.matches(":modal")) {
+      this.inputTarget.focus({ preventScroll: true })
+    }
   }
 
   async send(event) {
@@ -73,7 +129,7 @@ export default class extends Controller {
       this.inputTarget.disabled = false
       if (this.hasAttachmentTarget) this.attachmentTarget.disabled = false
       this.spinnerTarget.classList.add("hidden")
-      this.inputTarget.focus()
+      this.focusDesktopInput()
     }
   }
 
@@ -82,7 +138,7 @@ export default class extends Controller {
     this.importing = true
     this.draftSourceUrl = null
     this.appendMessage("assistant", this.importHintValue)
-    this.inputTarget.focus()
+    this.focusDesktopInput()
   }
 
   resetToMenu() {
@@ -94,7 +150,7 @@ export default class extends Controller {
     if (this.hasQuickRepliesTarget) this.quickRepliesTarget.classList.remove("hidden")
     if (this.hasMenuButtonTarget) this.menuButtonTarget.classList.add("hidden")
     this.scrollToBottom()
-    this.inputTarget.focus()
+    this.focusDesktopInput()
   }
 
   hideMenu() {
@@ -146,8 +202,10 @@ export default class extends Controller {
     this.hideMenu()
     this.inputTarget.value = message
     this.importing = false
-    this.inputTarget.focus()
-    if (event.params.mode === "insert") return
+    if (event.params.mode === "insert") {
+      this.inputTarget.focus({ preventScroll: true })
+      return
+    }
     this.send(event)
   }
 
