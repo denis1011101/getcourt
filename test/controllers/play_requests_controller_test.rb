@@ -52,6 +52,20 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, request.responses.count
   end
 
+  test "equipment and coaching requests are shown on the home page" do
+    PlayRequest.create!(
+      user: @publisher, kind: "equipment", sport: "Tennis", city: "Moscow",
+      description: "Selling Wilson Blade 98", source_url: "#{SOURCE}1", published_at: Time.current
+    )
+    PlayRequest.create!(
+      user: @publisher, kind: "coaching", sport: "Tennis", city: "Moscow",
+      description: "Coach looking for students", source_url: "#{SOURCE}2", published_at: Time.current
+    )
+    get root_path
+    assert_includes response.body, "Selling equipment"
+    assert_includes response.body, "Offering coaching"
+  end
+
   test "Threads scripts are isolated from private responses" do
     request = PlayRequest.create!(
       user: @publisher, kind: "partner", sport: "Tennis", city: "Moscow",

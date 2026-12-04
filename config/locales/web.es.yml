@@ -484,6 +484,8 @@ es:
       coach: Busca entrenador
       court: Busca pista
       slot: Ofrece una pista libre
+      equipment: Vende equipamiento
+      coaching: Ofrece clases
     import: "\U0001F9F5 Compartir una búsqueda de Threads"
     import_hint: Comparte la publicación de alguien que busca compañero, entrenador o pista, u ofrece un horario libre. Pega el enlace o código de inserción de Threads y adjunta una captura o el texto de la publicación.
     attach_screenshot: Adjuntar captura
