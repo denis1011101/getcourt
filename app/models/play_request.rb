@@ -1,5 +1,5 @@
 class PlayRequest < ApplicationRecord
-  KINDS = %w[partner coach court slot].freeze
+  KINDS = %w[partner coach court slot equipment coaching].freeze
   LIFETIME = 24.hours
   THREADS_URL = %r{https?://(?:www\.)?threads\.(?:com|net)/(?:@[\w.]+/post/|t/|share/)[\w-]+}i
   THREADS_SHARE_PATH = %r{\A/share/}i

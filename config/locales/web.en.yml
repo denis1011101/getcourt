@@ -480,6 +480,8 @@ en:
       coach: Looking for a coach
       court: Looking for a court
       slot: Offering a court slot
+      equipment: Selling equipment
+      coaching: Offering coaching
     import: "\U0001F9F5 Share a search from Threads"
     import_hint: Share a post from someone looking for a partner, coach or court, or offering a court slot. Paste the Threads link or embed code and attach a screenshot or paste the post text.
     attach_screenshot: Attach screenshot
