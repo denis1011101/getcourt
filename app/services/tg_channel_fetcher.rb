@@ -1,10 +1,11 @@
-require "tdlib-ruby"
 require "json"
 require "net/http"
 require "uri"
 
 class TgChannelFetcher
   def self.run!
+    require "tdlib-ruby"
+
     TD.configure do |cfg|
       cfg.lib_path = ENV.fetch("TDLIB_LIB_PATH", Rails.root.join("vendor").to_s)
       cfg.client.api_id   = ENV.fetch("TELEGRAM_API_ID")
