@@ -57,7 +57,7 @@ gem "pagy", "~> 43.8"
 gem "russian"
 
 # For fething tg channels
-gem "tdlib-ruby"
+gem "tdlib-ruby", require: false
 
 # For counting google map request
 gem "google-cloud-monitoring", require: false
@@ -69,10 +69,10 @@ gem "ahoy_matey", "~> 5.5"
 # Rate limiting for the public Ahoy tracking endpoints [https://github.com/rack/rack-attack]
 gem "rack-attack", "~> 6.7"
 
-# See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
-gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
-
 group :development, :test do
+  # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
+  gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
+
   # Static analysis for security vulnerabilities [https://brakemanscanner.org/]
   gem "brakeman", require: false
 
