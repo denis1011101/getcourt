@@ -140,6 +140,8 @@ module Telegram
             #   nil
 
           else
+            return nil if Telegram::Flows::ThreadsPlayRequestFlow.handle_message(message)
+
             # Режим чата ниже команд: команду бота ретранслировать нельзя, даже
             # незнакомую. Всё остальное — текст и вложения — забирает чат игры,
             # если он включён; если нет, Relay вернёт false и сообщение просто

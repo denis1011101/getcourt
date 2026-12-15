@@ -1,0 +1,627 @@
+# frozen_string_literal: true
+
+require "marcel"
+require "securerandom"
+
+module Telegram
+  module Flows
+    # Trusted-sender Telegram flow:
+    # Share a public Threads post URL -> fetch post text + numeric ID via Meta API ->
+    # extract PlayRequest attributes via Ai::ThreadsPostDraft -> ask for city if missing ->
+    # create PlayRequest -> quote-post from GetCourt on Threads with card image & city topic_tag.
+    class ThreadsPlayRequestFlow
+      SESSION_TTL = 30.minutes
+      CLAIM_TIMEOUT = 30.minutes
+      CLAIM_PREFIX = "claim:"
+      CONTAINER_PREFIX = "container:"
+      CANCEL_WORDS = %w[/cancel cancel отмена].freeze
+
+      class << self
+        def handle_message(message)
+          new(message).handle
+        end
+
+        def cache_key(chat_id)
+          "tg:threads_play_request:#{chat_id}"
+        end
+
+        def trusted_sender?(chat_id:, from_id: nil)
+          ids = [ chat_id.to_s, from_id.to_s ].reject(&:blank?).uniq
+          return false if ids.empty?
+
+          allowed = configured_allowed_ids
+          return ids.any? { |id| allowed.include?(id) } if allowed.any?
+
+          admin_chat_id = ENV["TELEGRAM_ADMIN_CHAT_ID"].to_s.strip
+          return true if admin_chat_id.present? && ids.include?(admin_chat_id)
+
+          User.where(admin: true, telegram_chat_id: ids).exists?
+        end
+
+        private
+
+        def configured_allowed_ids
+          ENV["THREADS_TELEGRAM_ALLOWED_CHAT_IDS"].to_s.split(/[\s,]+/).reject(&:blank?)
+        end
+      end
+
+      def initialize(message)
+        @message = message.is_a?(Hash) ? message : {}
+        @chat_id = (@message.dig("chat", "id") || @message.dig("from", "id")).to_s
+        @from_id = (@message.dig("from", "id") || @chat_id).to_s
+      end
+
+      def handle
+        return false if @chat_id.blank?
+        return false if non_private_chat?
+
+        raw_text = incoming_text
+        source_url = PlayRequest.source_from(raw_text)
+        state = read_state
+
+        return false unless source_url.present? || state.present?
+        return false unless self.class.trusted_sender?(chat_id: @chat_id, from_id: @from_id)
+
+        if source_url.present?
+          handle_new_link(source_url, raw_text)
+          return true
+        end
+
+        if cancel_command?(raw_text)
+          clear_state
+          reply(:threads_import_cancelled)
+          return true
+        end
+
+        return false if raw_text.start_with?("/")
+
+        case state["step"]
+        when "awaiting_source"
+          handle_source_followup(state, raw_text)
+        when "awaiting_city"
+          handle_city_followup(state, raw_text)
+        else
+          clear_state
+          false
+        end
+      rescue StandardError => e
+        Rails.logger.error("[Telegram::Flows::ThreadsPlayRequestFlow] #{e.class}: #{e.message}\n#{e.backtrace.first(6).join("\n")}")
+        reply(:processing_error)
+        true
+      end
+
+      private
+
+      def handle_new_link(source_url, raw_text)
+        user = resolve_user
+        unless user
+          reply(:user_not_found)
+          return
+        end
+
+        clear_state
+        extra_text = strip_urls(raw_text)
+        image_file_id = extract_image_file_id
+
+        fetched = Social::ThreadsPostFetcher.call(source_url)
+        canonical_url = fetched.source_url.presence || source_url
+        quote_post_id = fetched.id.presence
+
+        return if handle_existing_social_post(user: user, source_url: canonical_url, quote_post_id: quote_post_id)
+
+        if (existing = active_play_request_for(user, canonical_url))
+          handle_existing_request(existing, quote_post_id: quote_post_id)
+          return
+        end
+
+        if (closed = closed_play_request_for(user, canonical_url))
+          reply(:threads_import_closed, url: play_request_url_for(closed))
+          return
+        end
+
+        combined_text = [ fetched.text, extra_text ].compact_blank.join("\n").strip
+
+        if combined_text.blank? && image_file_id.blank?
+          write_state(
+            "step" => "awaiting_source",
+            "source_url" => canonical_url,
+            "quote_post_id" => quote_post_id,
+            "fetch_error" => fetched.error&.to_s
+          )
+          key = quote_post_id.present? ? :threads_import_need_source : :threads_import_need_source_no_quote
+          reply(key)
+          return
+        end
+
+        extraction = extract_draft(text: combined_text, image_file_id: image_file_id)
+        process_draft(
+          user: user,
+          source_url: canonical_url,
+          quote_post_id: quote_post_id,
+          extraction: extraction
+        )
+      end
+
+      def handle_source_followup(state, raw_text)
+        user = resolve_user
+        unless user
+          clear_state
+          reply(:user_not_found)
+          return true
+        end
+
+        image_file_id = extract_image_file_id
+        clean_text = strip_urls(raw_text)
+        if clean_text.blank? && image_file_id.blank?
+          key = state["quote_post_id"].present? ? :threads_import_need_source : :threads_import_need_source_no_quote
+          reply(key)
+          return true
+        end
+
+        extraction = extract_draft(text: clean_text, image_file_id: image_file_id)
+        process_draft(
+          user: user,
+          source_url: state["source_url"],
+          quote_post_id: state["quote_post_id"].presence,
+          extraction: extraction
+        )
+        true
+      end
+
+      def handle_city_followup(state, raw_text)
+        user = resolve_user
+        unless user
+          clear_state
+          reply(:user_not_found)
+          return true
+        end
+
+        city = raw_text.squish
+        if city.blank? || city.length > 100
+          reply(:threads_import_ask_city)
+          return true
+        end
+
+        draft = (state["draft"] || {}).symbolize_keys.merge(city: city)
+        clear_state
+        finalize_play_request(
+          user: user,
+          source_url: state["source_url"],
+          quote_post_id: state["quote_post_id"].presence,
+          draft: draft
+        )
+        true
+      end
+
+      def process_draft(user:, source_url:, quote_post_id:, extraction:)
+        if extraction[:status] == :error
+          write_state(
+            "step" => "awaiting_source",
+            "source_url" => source_url,
+            "quote_post_id" => quote_post_id
+          )
+          key = quote_post_id.present? ? :threads_import_ai_failed : :threads_import_ai_failed_no_quote
+          reply(key)
+          return
+        end
+
+        attrs = normalize_draft(extraction[:draft])
+        if attrs[:kind].blank? || attrs[:sport].blank? || attrs[:description].blank?
+          write_state(
+            "step" => "awaiting_source",
+            "source_url" => source_url,
+            "quote_post_id" => quote_post_id
+          )
+          key = quote_post_id.present? ? :threads_import_extract_failed : :threads_import_extract_failed_no_quote
+          reply(key)
+          return
+        end
+
+        if attrs[:city].blank?
+          write_state(
+            "step" => "awaiting_city",
+            "source_url" => source_url,
+            "quote_post_id" => quote_post_id,
+            "draft" => attrs.stringify_keys
+          )
+          reply(:threads_import_ask_city)
+          return
+        end
+
+        clear_state
+        finalize_play_request(user: user, source_url: source_url, quote_post_id: quote_post_id, draft: attrs)
+      end
+
+      def finalize_play_request(user:, source_url:, quote_post_id:, draft:)
+        return if handle_existing_social_post(user: user, source_url: source_url, quote_post_id: quote_post_id)
+
+        play_request = create_or_reuse_play_request(user: user, source_url: source_url, draft: draft)
+        unless play_request.persisted?
+          reply(:threads_import_save_failed, errors: play_request.errors.full_messages.to_sentence)
+          return
+        end
+
+        notify_new_city_if_needed(play_request)
+        publish_and_report(play_request, quote_post_id: quote_post_id, already_existed: false)
+      end
+
+      def handle_existing_social_post(user:, source_url:, quote_post_id:)
+        social_post = find_quote_social_post(source_url)
+        return false unless social_post
+
+        active = active_play_request_for(user, source_url)
+
+        if social_post.posted_at.present?
+          if active
+            reply(:threads_import_already_published, url: play_request_url_for(active), post_id: social_post.external_post_id)
+          else
+            reply(:threads_import_already_published_expired, post_id: social_post.external_post_id)
+          end
+          return true
+        end
+
+        if (creation_id = container_id_from(social_post))
+          if active
+            publish_and_report(active, quote_post_id: quote_post_id, already_existed: true)
+            return true
+          end
+
+          return handle_pending_container_without_active_request(social_post, creation_id)
+        end
+
+        if social_post.updated_at >= CLAIM_TIMEOUT.ago
+          if active
+            reply(:threads_import_already_in_progress, url: play_request_url_for(active))
+          else
+            reply(:threads_import_publish_uncertain_expired)
+          end
+          return true
+        end
+
+        false
+      end
+
+      def handle_pending_container_without_active_request(social_post, creation_id)
+        status = Social::ThreadsPostingService.new(content: nil, locale: :en).container_status(creation_id)
+        case status
+        when "PUBLISHED"
+          social_post.update!(posted_at: Time.current)
+          reply(:threads_import_already_published_expired, post_id: creation_id)
+          true
+        when *Social::ThreadsPostingService::TERMINAL_CONTAINER_STATUSES
+          social_post.destroy!
+          false
+        else
+          reply(:threads_import_publish_uncertain_expired)
+          true
+        end
+      end
+
+      def handle_existing_request(play_request, quote_post_id:)
+        publish_and_report(play_request, quote_post_id: quote_post_id, already_existed: true)
+      end
+
+      def publish_and_report(play_request, quote_post_id:, already_existed:)
+        content = Social::Content::PlayRequestQuote.new(play_request, quote_post_id: quote_post_id)
+        url = content.play_request_url
+        tag = content.topic_tag
+
+        existing_post = SocialPost.find_by(network: "threads", kind: content.kind, dedup_key: content.dedup_key)
+        if existing_post&.posted_at.present?
+          reply(:threads_import_already_published, url: url, post_id: existing_post.external_post_id)
+          return
+        end
+
+        unless play_request.open?
+          reply(:threads_import_closed, url: url)
+          return
+        end
+
+        resuming_container = container_id_from(existing_post)
+        if quote_post_id.blank? && resuming_container.blank?
+          key = already_existed ? :threads_import_existing_no_quote : :threads_import_created_no_quote
+          reply(key, url: url)
+          return
+        end
+
+        unless Social::ThreadsPostingService.configured?
+          key = already_existed ? :threads_import_existing_not_configured : :threads_import_created_not_configured
+          reply(key, url: url)
+          return
+        end
+
+        claim = acquire_social_post_claim(content)
+        case claim[:status]
+        when :already_published
+          reply(:threads_import_already_published, url: url, post_id: claim[:post_id])
+          return
+        when :in_progress
+          reply(:threads_import_already_in_progress, url: url)
+          return
+        end
+
+        result = begin
+          service = Social::ThreadsPostingService.new(
+            content: content,
+            locale: :en,
+            creation_id: claim[:creation_id],
+            on_container_created: ->(cid) { record_container_id(claim, cid) }
+          )
+          service.call_with_result
+        rescue StandardError
+          release_social_post(claim) if claim[:token].to_s.start_with?(CLAIM_PREFIX)
+          raise
+        end
+
+        if result.published?
+          complete_social_post(claim, result.post_id)
+          reply(:threads_import_published, url: url, tag: tag, post_id: result.post_id)
+        elsif result.retryable_new_container
+          release_social_post(claim)
+          reply(:threads_import_publish_failed, url: url)
+        else
+          # Keep persisted container:<creation_id> so retries resume the same container
+          # idempotently instead of creating a duplicate post.
+          reply(:threads_import_publish_uncertain, url: url)
+        end
+      end
+
+      def create_or_reuse_play_request(user:, source_url:, draft:)
+        PlayRequest.expired.where(user: user, source_url: source_url).delete_all
+        if (existing = active_play_request_for(user, source_url))
+          return existing
+        end
+
+        play_request = PlayRequest.new(
+          user: user,
+          source_url: source_url,
+          kind: draft[:kind],
+          city: draft[:city],
+          sport: draft[:sport],
+          skill_level: draft[:skill_level].presence,
+          description: draft[:description],
+          proposed_date: parse_date(draft[:proposed_date]),
+          proposed_time: parse_time(draft[:proposed_time]),
+          court_name: draft[:court_name].presence,
+          published_at: Time.current
+        )
+        play_request.save
+        play_request
+      rescue ActiveRecord::RecordNotUnique
+        existing = PlayRequest.find_by!(user: user, source_url: source_url)
+        if existing.published_at.nil? && existing.closed_at.nil?
+          existing.update(published_at: Time.current)
+        end
+        existing
+      end
+
+      def active_play_request_for(user, source_url)
+        normalized = PlayRequest.source_from(source_url)
+        return nil if normalized.blank?
+
+        PlayRequest.open.find_by(user: user, source_url: normalized)
+      end
+
+      def closed_play_request_for(user, source_url)
+        normalized = PlayRequest.source_from(source_url)
+        return nil if normalized.blank?
+
+        request = PlayRequest.find_by(user: user, source_url: normalized)
+        request if request&.closed_at.present? && !request.expired?
+      end
+
+      def find_quote_social_post(source_url)
+        normalized = PlayRequest.source_from(source_url)
+        return nil if normalized.blank?
+
+        SocialPost.find_by(network: "threads", kind: "play_request_quote", dedup_key: "source:#{normalized}")
+      end
+
+      def play_request_url_for(play_request)
+        Rails.application.routes.url_helpers.play_request_url(
+          play_request,
+          host: Social.app_host,
+          protocol: "https"
+        )
+      end
+
+      def extract_draft(text:, image_file_id:)
+        draft = with_uploaded_screenshot(image_file_id) do |upload|
+          Ai::ThreadsPostDraft.new.call(message: text.to_s, screenshot: upload)
+        end
+        { status: :ok, draft: draft.is_a?(Hash) ? draft : {} }
+      rescue StandardError => e
+        Rails.logger.warn("[Telegram::Flows::ThreadsPlayRequestFlow] AI draft failed: #{e.class} #{e.message}")
+        { status: :error, draft: {} }
+      end
+
+      def with_uploaded_screenshot(file_id)
+        return yield(nil) if file_id.blank?
+
+        downloaded = Telegram::Api.download_file(file_id)
+        return yield(nil) unless downloaded
+
+        tempfile, filename = downloaded
+        mime = Marcel::MimeType.for(tempfile, name: filename)
+        upload = ActionDispatch::Http::UploadedFile.new(
+          tempfile: tempfile,
+          filename: filename,
+          type: mime
+        )
+        upload = nil unless Ai::ThreadsPostDraft.accepts?(upload)
+        yield(upload)
+      ensure
+        if tempfile
+          tempfile.close unless tempfile.closed?
+          tempfile.unlink rescue nil
+        end
+      end
+
+      def normalize_draft(draft)
+        hash = draft.is_a?(Hash) ? draft.symbolize_keys : {}
+        kind = hash[:kind].to_s
+        kind = nil unless PlayRequest::KINDS.include?(kind)
+
+        sport = hash[:sport].to_s
+        sport = nil unless SportCatalog::SPORTS.include?(sport)
+
+        skill_level = hash[:skill_level].to_s.strip
+        skill_level = nil unless User::SKILL_LEVELS.include?(skill_level)
+
+        description = hash[:description].to_s.squish.first(500).presence
+        {
+          kind: kind,
+          city: hash[:city].to_s.squish.presence,
+          sport: sport,
+          skill_level: skill_level,
+          description: description,
+          proposed_date: hash[:proposed_date].presence,
+          proposed_time: hash[:proposed_time].presence,
+          court_name: hash[:court_name].to_s.squish.presence
+        }
+      end
+
+      def acquire_social_post_claim(content)
+        token = "#{CLAIM_PREFIX}#{SecureRandom.uuid}"
+        post = SocialPost.create!(
+          network: "threads",
+          kind: content.kind,
+          dedup_key: content.dedup_key,
+          external_post_id: token,
+          posted_at: nil
+        )
+        { status: :claimed, record_id: post.id, token: token, creation_id: nil }
+      rescue ActiveRecord::RecordNotUnique
+        post = SocialPost.find_by!(network: "threads", kind: content.kind, dedup_key: content.dedup_key)
+        return { status: :already_published, post_id: post.external_post_id } if post.posted_at?
+
+        if (creation_id = container_id_from(post))
+          return { status: :resume_container, record_id: post.id, token: post.external_post_id, creation_id: creation_id }
+        end
+
+        return { status: :in_progress } if post.updated_at >= CLAIM_TIMEOUT.ago
+
+        taken = SocialPost.where(id: post.id, posted_at: nil)
+          .where("updated_at < ?", CLAIM_TIMEOUT.ago)
+          .update_all(external_post_id: token, updated_at: Time.current)
+        if taken == 1
+          { status: :claimed, record_id: post.id, token: token, creation_id: nil }
+        else
+          { status: :in_progress }
+        end
+      end
+
+      def record_container_id(claim, creation_id)
+        container_token = "#{CONTAINER_PREFIX}#{creation_id}"
+        SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil)
+          .update_all(external_post_id: container_token, updated_at: Time.current)
+        claim[:token] = container_token
+        claim[:creation_id] = creation_id
+      end
+
+      def release_social_post(claim)
+        SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil).delete_all
+      end
+
+      def complete_social_post(claim, post_id)
+        now = Time.current
+        SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil)
+          .update_all(external_post_id: post_id, posted_at: now, updated_at: now)
+      end
+
+      def container_id_from(social_post)
+        return nil unless social_post && social_post.posted_at.nil?
+
+        raw = social_post.external_post_id.to_s
+        raw.delete_prefix(CONTAINER_PREFIX).presence if raw.start_with?(CONTAINER_PREFIX)
+      end
+
+      def notify_new_city_if_needed(play_request)
+        return unless play_request.published_at.present?
+        return if play_request.known_city?
+
+        Telegram::AdminNotifier.notify_new_city(play_request, base_url: Social.app_url)
+      end
+
+      def resolve_user
+        User.find_by(telegram_chat_id: @chat_id) ||
+          User.find_by(telegram_chat_id: @from_id) ||
+          User.where(admin: true).order(:created_at).first
+      end
+
+      def extract_image_file_id
+        photos = @message["photo"]
+        if photos.is_a?(Array) && photos.any?
+          best = photos.max_by { |item| item["file_size"].to_i }
+          return best["file_id"].to_s.presence if best.is_a?(Hash)
+        end
+
+        document = @message["document"]
+        if document.is_a?(Hash) && Ai::ThreadsPostDraft::IMAGE_TYPES.include?(document["mime_type"])
+          return document["file_id"].to_s.presence
+        end
+
+        nil
+      end
+
+      def incoming_text
+        (@message["text"].presence || @message["caption"].presence).to_s.strip
+      end
+
+      def strip_urls(text)
+        text.to_s.gsub(%r{https?://\S+}, "").squish
+      end
+
+      def cancel_command?(text)
+        CANCEL_WORDS.include?(text.to_s.split.first.to_s.downcase.sub(/@\w+\z/, ""))
+      end
+
+      def non_private_chat?
+        chat_type = @message.dig("chat", "type").to_s
+        chat_type.present? && chat_type != "private"
+      end
+
+      def parse_date(value)
+        return value if value.is_a?(Date)
+        return nil if value.blank?
+
+        Date.iso8601(value.to_s)
+      rescue Date::Error
+        nil
+      end
+
+      def parse_time(value)
+        return value if value.is_a?(Time)
+        return nil if value.blank?
+
+        str = value.to_s.strip
+        return nil unless str.match?(/\A\d{1,2}:\d{2}(?::\d{2})?\z/)
+
+        Time.zone.parse(str)
+      rescue ArgumentError
+        nil
+      end
+
+      def read_state
+        Rails.cache.read(self.class.cache_key(@chat_id))
+      end
+
+      def write_state(payload)
+        Rails.cache.write(self.class.cache_key(@chat_id), payload, expires_in: SESSION_TTL)
+      end
+
+      def clear_state
+        Rails.cache.delete(self.class.cache_key(@chat_id))
+      end
+
+      def locale
+        @locale ||= Telegram::Helpers::UserLookup.locale_for(@chat_id)
+      end
+
+      def reply(key, **args)
+        text = Telegram::I18n.t(key, locale: locale, **args)
+        Telegram::Api.send_simple(@chat_id, text, parse_mode: nil)
+      end
+    end
+  end
+end

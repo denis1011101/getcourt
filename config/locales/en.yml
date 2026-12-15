@@ -918,6 +918,14 @@ en:
       spots_line:
         one: "👥 %{count} spot left"
         other: "👥 %{count} spots left"
+    play_request_quote:
+      kinds:
+        partner: "🎾 Looking for a partner"
+        coach: "🎾 Looking for a coach"
+        court: "🏟 Looking for a court"
+        slot: "📅 Court slot available"
+        equipment: "🎾 Selling equipment"
+        coaching: "🎾 Offering coaching"
     daily:
       unknown_surface: "an unknown surface"
       upcoming:
