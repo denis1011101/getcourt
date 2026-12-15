@@ -517,6 +517,8 @@ ru:
     description: Описание
     source_url: Ссылка на Threads
     original_post: Пост в Threads
+    reply_to_author_on_threads: Ответить автору в Threads
+    reply_to_author_hint: Чтобы ответить напрямую автору поста, перейдите к оригиналу в Threads. Отклик через форму ниже придёт пользователю GetCourt, который добавил эту заявку.
     schedule: Предложенное время и корт
     date: Дата
     time: Время

@@ -75,6 +75,7 @@ Rails.application.routes.draw do
   post "/games/:game_id/player_statistics", to: "player_statistics#create_for_game", as: :game_player_statistics
   post "/games/:game_id/invitations", to: "game_invitations#create", as: :game_invitations
   get "/games/:game_id/share-card", to: "game_share_cards#show", as: :game_share_card
+  get "/play_requests/:play_request_id/share-card", to: "play_request_share_cards#show", as: :play_request_share_card
 
   # auth
   get  "/sign_in",           to: "sessions#new",    as: :new_session

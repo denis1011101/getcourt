@@ -507,6 +507,8 @@ en:
     description: Description
     source_url: Threads link
     original_post: Post on Threads
+    reply_to_author_on_threads: Reply to author on Threads
+    reply_to_author_hint: To contact the original author directly, reply in their Threads post. Responses submitted below notify the GetCourt member who shared this request.
     schedule: Proposed time and court
     date: Date
     time: Time

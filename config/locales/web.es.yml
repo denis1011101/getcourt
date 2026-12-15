@@ -511,6 +511,8 @@ es:
     description: Descripción
     source_url: Enlace a Threads
     original_post: Publicación en Threads
+    reply_to_author_on_threads: Responder al autor en Threads
+    reply_to_author_hint: Para contactar directamente con el autor original, responde en su publicación de Threads. Las respuestas enviadas abajo notifican al miembro de GetCourt que compartió esta solicitud.
     schedule: Horario y pista propuestos
     date: Fecha
     time: Hora

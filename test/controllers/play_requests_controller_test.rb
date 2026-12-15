@@ -458,6 +458,22 @@ class PlayRequestsControllerTest < ActionDispatch::IntegrationTest
     assert assigns(:game).urgent_player_search?
   end
 
+  test "shows prominent link to reply directly to the original Threads author for visitors" do
+    request = PlayRequest.create!(
+      user: @publisher, kind: "partner", sport: "Tennis", city: "Yekaterinburg",
+      description: "Looking for a hitting partner", source_url: SOURCE, published_at: Time.current
+    )
+
+    get play_request_path(request)
+    assert_response :success
+    assert_select "[data-testid='reply-to-author-box'] a[href='#{SOURCE}']", /Reply to author on Threads/
+
+    sign_in_as(@publisher)
+    get play_request_path(request)
+    assert_response :success
+    assert_select "[data-testid='reply-to-author-box']", count: 0
+  end
+
   private
 
   def sign_in_as(user)
