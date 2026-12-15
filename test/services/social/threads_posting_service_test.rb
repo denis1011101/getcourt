@@ -271,7 +271,7 @@ class Social::ThreadsPostingServiceTest < ActiveSupport::TestCase
     end
   end
 
-  test "returns nil when container creation returns HTTP error" do
+  test "returns nil and marks 400 create error as quote_rejected" do
     content = Struct.new(:image_url, :quote_post_id, :topic_tag) do
       def text(locale:, limit:) = "Hello"
     end.new(nil, "123", "Yekaterinburg")
@@ -283,7 +283,36 @@ class Social::ThreadsPostingServiceTest < ActiveSupport::TestCase
       service = Social::ThreadsPostingService.new(content: content, locale: :en)
       service.define_singleton_method(:post_form) { |_uri, _params| bad_request }
 
-      assert_nil service.call
+      result = service.call_with_result
+      assert_nil result.post_id
+      assert_equal :create_failed, result.status
+      assert_equal true, result.retryable_new_container
+      assert_equal true, result.quote_rejected?
+    end
+  end
+
+  test "marks timeout and 5xx during create_container as transient without quote_rejected" do
+    content = Struct.new(:image_url, :quote_post_id, :topic_tag) do
+      def text(locale:, limit:) = "Hello"
+    end.new(nil, "123", "Yekaterinburg")
+
+    server_error = Net::HTTPInternalServerError.new("1.1", "500", "Internal Server Error")
+    server_error.define_singleton_method(:body) { '{"error":{"message":"Server error"}}' }
+
+    with_env("THREADS_ACCESS_TOKEN" => "tok", "THREADS_USER_ID" => "user_1") do
+      timeout_service = Social::ThreadsPostingService.new(content: content, locale: :en)
+      timeout_service.define_singleton_method(:post_form) { |_uri, _params| raise Net::ReadTimeout, "execution expired" }
+      timeout_result = timeout_service.call_with_result
+      assert_equal :create_failed, timeout_result.status
+      assert_equal true, timeout_result.retryable_new_container
+      assert_equal false, timeout_result.quote_rejected?
+
+      error_service = Social::ThreadsPostingService.new(content: content, locale: :en)
+      error_service.define_singleton_method(:post_form) { |_uri, _params| server_error }
+      error_result = error_service.call_with_result
+      assert_equal :create_failed, error_result.status
+      assert_equal true, error_result.retryable_new_container
+      assert_equal false, error_result.quote_rejected?
     end
   end
 

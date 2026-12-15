@@ -222,6 +222,7 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
   end
 
   test "falls back to regular PNG card post with original link when quoting is rejected by Meta" do
+    City.create!(name: "Yekaterinburg", asciiname: "Yekaterinburg", country_code: "RU", population: 1_500_000)
     failed_fetch = Social::ThreadsPostFetcher::Result.new(id: nil, text: nil, source_url: SOURCE, error: :api_unavailable)
     extractor = Object.new
     extractor.define_singleton_method(:call) do |**|
@@ -237,6 +238,7 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
           Social::ThreadsPostingService::Result.new(
             status: :create_failed,
             retryable_new_container: true,
+            quote_rejected: true,
             error: "Quoting disabled by author"
           )
         end
@@ -264,6 +266,13 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
                   private_message(chat_id: "10001", text: "#{SOURCE}\nИщу партнёра в Екатеринбурге")
                 )
               end
+
+              # Resending after fallback card publication must report card post, not quote.
+              assert_no_difference([ "PlayRequest.count", "SocialPost.count" ]) do
+                Telegram::Flows::ThreadsPlayRequestFlow.handle_message(
+                  private_message(chat_id: "10001", text: SOURCE)
+                )
+              end
             end
           end
         end
@@ -275,8 +284,121 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
     assert_includes fallback.image_url, "/share-card"
     assert_equal "Yekaterinburg", fallback.topic_tag
     assert_includes fallback.text(locale: :en, limit: 500), SOURCE
-    assert_includes @sent_messages.last[:text], "обычный пост с карточкой"
-    assert_includes @sent_messages.last[:text], "threads_fallback_post_1"
+    assert_includes @sent_messages.first[:text], "обычный пост с карточкой"
+    assert_includes @sent_messages.first[:text], "threads_fallback_post_1"
+    assert_includes @sent_messages.second[:text], "как карточка со ссылкой на оригинал"
+    assert_includes @sent_messages.second[:text], "threads_fallback_post_1"
+    assert_not_includes @sent_messages.second[:text], "fallback:"
+    assert_not_includes @sent_messages.second[:text], "процитирована"
+  end
+
+  test "does not fall back to regular card on transient create_container timeout" do
+    failed_fetch = Social::ThreadsPostFetcher::Result.new(id: nil, text: nil, source_url: SOURCE, error: :api_unavailable)
+    extractor = Object.new
+    extractor.define_singleton_method(:call) do |**|
+      { kind: "partner", city: "Yekaterinburg", sport: "Tennis", description: "Looking for a tennis partner" }
+    end
+
+    attempts = []
+    poster_factory = lambda do |content:, locale:, creation_id: nil, on_container_created: nil|
+      attempts << content.mode
+      poster = Object.new
+      poster.define_singleton_method(:call_with_result) do
+        Social::ThreadsPostingService::Result.new(
+          status: :create_failed,
+          retryable_new_container: true,
+          quote_rejected: false,
+          error: "Net::ReadTimeout"
+        )
+      end
+      poster
+    end
+
+    with_env("THREADS_ACCESS_TOKEN" => "tok", "THREADS_USER_ID" => "gc_id", "APP_HOST" => "getcourt.co") do
+      with_telegram_stub do
+        stub_singleton(Social::ThreadsPostFetcher, :call, ->(_url) { failed_fetch }) do
+          stub_singleton(Ai::ThreadsPostDraft, :new, -> { extractor }) do
+            stub_singleton(Social::ThreadsPostingService, :new, poster_factory) do
+              assert_difference("PlayRequest.count", 1) do
+                Telegram::Flows::ThreadsPlayRequestFlow.handle_message(
+                  private_message(chat_id: "10001", text: "#{SOURCE}\nИщу партнёра в Екатеринбурге")
+                )
+              end
+            end
+          end
+        end
+      end
+    end
+
+    assert_equal [ :quote_link ], attempts
+    assert_equal 0, SocialPost.count
+    assert_includes @sent_messages.last[:text], "Не удалось опубликовать"
+  end
+
+  test "concurrent delivery during container status polling does not touch or delete dedup claim" do
+    City.create!(name: "Yekaterinburg", asciiname: "Yekaterinburg", country_code: "RU", population: 1_500_000)
+    fetched = Social::ThreadsPostFetcher::Result.new(
+      id: "17900088888",
+      text: "Looking for a tennis partner in Yekaterinburg",
+      source_url: SOURCE
+    )
+    extractor = Object.new
+    extractor.define_singleton_method(:call) do |**|
+      { kind: "partner", city: "Yekaterinburg", sport: "Tennis", description: "Looking for a tennis partner" }
+    end
+
+    service_calls = 0
+    poster_factory = lambda do |content:, locale:, creation_id: nil, on_container_created: nil|
+      service_calls += 1
+      poster = Object.new
+      poster.define_singleton_method(:call_with_result) do
+        on_container_created&.call("cid_live_1")
+
+        # Simulate a second concurrent delivery arriving while container polling is in progress.
+        Telegram::Flows::ThreadsPlayRequestFlow.handle_message(
+          {
+            "chat" => { "id" => 10001, "type" => "private" },
+            "from" => { "id" => 10001 },
+            "text" => SOURCE
+          }
+        )
+
+        # Dedup record must still exist with active lease after the concurrent delivery returned.
+        live_post = SocialPost.find_by!(network: "threads", kind: "play_request_quote", dedup_key: "source:#{SOURCE}")
+        raise "Expected leased container token" unless live_post.external_post_id.start_with?("container:cid_live_1:")
+
+        Social::ThreadsPostingService::Result.new(
+          post_id: "threads_post_single",
+          creation_id: "cid_live_1",
+          status: :published,
+          retryable_new_container: false
+        )
+      end
+      poster
+    end
+
+    with_env("THREADS_ACCESS_TOKEN" => "tok", "THREADS_USER_ID" => "gc_id", "APP_HOST" => "getcourt.co") do
+      with_telegram_stub do
+        stub_singleton(Social::ThreadsPostFetcher, :call, ->(_url) { fetched }) do
+          stub_singleton(Ai::ThreadsPostDraft, :new, -> { extractor }) do
+            stub_singleton(Social::ThreadsPostingService, :new, poster_factory) do
+              assert_difference("PlayRequest.count", 1) do
+                Telegram::Flows::ThreadsPlayRequestFlow.handle_message(
+                  private_message(chat_id: "10001", text: SOURCE)
+                )
+              end
+            end
+          end
+        end
+      end
+    end
+
+    assert_equal 1, service_calls
+    completed = SocialPost.find_by!(network: "threads", kind: "play_request_quote", dedup_key: "source:#{SOURCE}")
+    assert completed.posted_at.present?
+    assert_equal "threads_post_single", completed.external_post_id
+    assert_includes @sent_messages.first[:text], "уже выполняется"
+    assert_includes @sent_messages.second[:text], "threads_post_single"
   end
 
   test "does not create a fallback tennis partner request with raw contacts when Gemini fails" do
@@ -357,7 +479,7 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
 
               pending_post = SocialPost.find_by!(network: "threads", kind: "play_request_quote", dedup_key: "source:#{SOURCE}")
               assert_nil pending_post.posted_at
-              assert_equal "container:cid_timeout_42", pending_post.external_post_id
+              assert_equal "pending:cid_timeout_42", pending_post.external_post_id
               assert_includes @sent_messages.last[:text], "без создания дубля"
 
               # Retry reuses cid_timeout_42 instead of creating a second container.
