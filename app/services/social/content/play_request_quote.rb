@@ -2,15 +2,23 @@
 
 module Social
   module Content
-    # Quote post on Threads for a PlayRequest created from a shared Threads post.
-    # Topic tag is strictly the English city name (no sport, no skill level).
+    # Threads post for a PlayRequest created from a shared Threads post.
+    # Supports 3 modes:
+    # - :quote_id      -> IMAGE (share card PNG) + quote_post_id + GetCourt link
+    # - :quote_link    -> TEXT + link_attachment (Threads quotes the URL) + GetCourt link
+    # - :fallback_card -> IMAGE (share card PNG) + GetCourt link + original post link
+    # Topic tag is always strictly the English city name (no sport, no skill level).
     # Skill level appears in text only when specified on the PlayRequest.
     class PlayRequestQuote < Base
-      attr_reader :play_request, :quote_post_id
+      MODES = %i[quote_id quote_link fallback_card].freeze
 
-      def initialize(play_request, quote_post_id:)
+      attr_reader :play_request, :mode
+
+      def initialize(play_request, quote_post_id: nil, mode: nil)
         @play_request = play_request
-        @quote_post_id = quote_post_id.to_s.strip.presence
+        @raw_quote_post_id = quote_post_id.to_s.strip.presence
+        @mode = (mode&.to_sym || (@raw_quote_post_id.present? ? :quote_id : :quote_link))
+        raise ArgumentError, "Unknown mode: #{@mode.inspect}" unless MODES.include?(@mode)
       end
 
       def kind
@@ -18,14 +26,30 @@ module Social
       end
 
       def dedup_key
-        "source:#{PlayRequest.source_from(@play_request.source_url) || @play_request.id}"
+        "source:#{source_url || @play_request.id}"
       end
 
       def available?
-        @play_request.persisted? && @play_request.open? && @quote_post_id.present?
+        return false unless @play_request.persisted? && @play_request.open?
+
+        case @mode
+        when :quote_id then quote_post_id.present?
+        when :quote_link then link_attachment.present?
+        when :fallback_card then true
+        end
+      end
+
+      def quote_post_id
+        @raw_quote_post_id if @mode == :quote_id
+      end
+
+      def link_attachment
+        source_url if @mode == :quote_link
       end
 
       def image_url
+        return nil if @mode == :quote_link
+
         Rails.application.routes.url_helpers.play_request_share_card_url(
           @play_request,
           host: Social.app_host,
@@ -45,6 +69,10 @@ module Social
         )
       end
 
+      def source_url
+        PlayRequest.source_from(@play_request.source_url)
+      end
+
       def text(locale:, limit: nil)
         I18n.with_locale(locale) do
           header = [
@@ -52,16 +80,16 @@ module Social
             [ english_city_name, @play_request.sport.presence, skill_level_label ].compact.join(" · "),
             schedule_line
           ].compact_blank.join("\n")
-          url = play_request_url
+          footer = footer_links
           description = @play_request.description.to_s.squish
 
           if limit
-            fixed = [ header, url ].compact_blank.join("\n\n")
+            fixed = [ header, footer ].compact_blank.join("\n\n")
             budget = limit - RichText.grapheme_length(fixed) - 2
             description = budget.positive? ? RichText.truncate(description, budget) : ""
           end
 
-          result = [ header, description, url ].reject(&:blank?).join("\n\n")
+          result = [ header, description, footer ].reject(&:blank?).join("\n\n")
           RichText.truncate(result, limit)
         end
       end
@@ -70,6 +98,12 @@ module Social
 
       def body(locale:)
         text(locale: locale)
+      end
+
+      def footer_links
+        links = [ play_request_url ]
+        links << source_url if @mode == :fallback_card && source_url.present?
+        links.join("\n")
       end
 
       def skill_level_label

@@ -118,6 +118,81 @@ class Social::ThreadsPostingServiceTest < ActiveSupport::TestCase
     assert_includes Social::Content::PlayRequestQuote.new(coaching, quote_post_id: "2").text(locale: :en, limit: 500), "Offering coaching"
   end
 
+  test "posts TEXT quote via link_attachment when quote_post_id is absent and polls container status" do
+    user = User.create!(email: "threads-link-quote@example.com", name: "Denis")
+    play_request = PlayRequest.create!(
+      user: user,
+      kind: "partner",
+      city: "Saint Petersburg",
+      sport: "Tennis",
+      skill_level: nil,
+      description: "Looking for a tennis partner",
+      source_url: "https://www.threads.com/share/ETWeT6Bwi",
+      published_at: Time.current
+    )
+
+    content = Social::Content::PlayRequestQuote.new(play_request, mode: :quote_link)
+    assert_nil content.image_url
+    assert_nil content.quote_post_id
+    assert_equal "https://www.threads.com/share/ETWeT6Bwi", content.link_attachment
+    assert_equal "Saint Petersburg", content.topic_tag
+
+    posted_requests = []
+    status_checks = []
+    create_response = ok_response('{"id":"link_cid_1"}')
+    status_response = ok_response('{"status":"FINISHED"}')
+    publish_response = ok_response('{"id":"link_post_99"}')
+
+    with_env("THREADS_ACCESS_TOKEN" => "tok", "THREADS_USER_ID" => "user_1", "APP_HOST" => "getcourt.co") do
+      service = Social::ThreadsPostingService.new(content: content, locale: :en, poll_intervals: [], sleeper: ->(_) { })
+      service.define_singleton_method(:post_form) do |uri, params|
+        posted_requests << [ uri.to_s, params ]
+        uri.to_s.end_with?("/threads") ? create_response : publish_response
+      end
+      service.define_singleton_method(:http_get) do |uri|
+        status_checks << uri.to_s
+        status_response
+      end
+
+      result = service.call_with_result
+      assert result.published?
+      assert_equal "link_post_99", result.post_id
+    end
+
+    assert_equal 1, status_checks.size
+    _, create_params = posted_requests.first
+    assert_equal "TEXT", create_params[:media_type]
+    assert_equal "https://www.threads.com/share/ETWeT6Bwi", create_params[:link_attachment]
+    assert_equal "Saint Petersburg", create_params[:topic_tag]
+    assert_nil create_params[:image_url]
+    assert_nil create_params[:quote_post_id]
+    assert_includes create_params[:text], "https://getcourt.co/play_requests/#{play_request.id}"
+  end
+
+  test "builds fallback_card with share card image, PlayRequest link, original post link, and city topic_tag" do
+    user = User.create!(email: "threads-fallback-card@example.com", name: "Denis")
+    play_request = PlayRequest.create!(
+      user: user,
+      kind: "slot",
+      city: "Yekaterinburg",
+      sport: "Tennis",
+      description: "Free slot at 19:00",
+      source_url: "https://www.threads.com/@author/post/FALLBACK1",
+      published_at: Time.current
+    )
+
+    with_env("APP_HOST" => "getcourt.co") do
+      content = Social::Content::PlayRequestQuote.new(play_request, mode: :fallback_card)
+      assert_equal "https://getcourt.co/play_requests/#{play_request.id}/share-card", content.image_url
+      assert_nil content.quote_post_id
+      assert_nil content.link_attachment
+      assert_equal "Yekaterinburg", content.topic_tag
+      text = content.text(locale: :en, limit: 500)
+      assert_includes text, "https://getcourt.co/play_requests/#{play_request.id}"
+      assert_includes text, "https://www.threads.com/@author/post/FALLBACK1"
+    end
+  end
+
   test "marks timeout during publish as uncertain and keeps creation_id for idempotent resume" do
     content = Struct.new(:image_url, :quote_post_id, :topic_tag) do
       def text(locale:, limit:) = "Hello"

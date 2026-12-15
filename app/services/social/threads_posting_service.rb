@@ -62,7 +62,7 @@ module Social
 
         @on_container_created&.call(creation_id)
 
-        if @content.image_url.present?
+        if wait_for_processing?
           status = wait_for_container(creation_id)
           return terminal_container_result(creation_id, status) if TERMINAL_CONTAINER_STATUSES.include?(status)
           return Result.new(creation_id: creation_id, status: :in_progress, retryable_new_container: false) unless READY_CONTAINER_STATUSES.include?(status)
@@ -102,6 +102,9 @@ module Social
         params[:image_url] = @content.image_url
       else
         params[:media_type] = "TEXT"
+        if @content.respond_to?(:link_attachment) && @content.link_attachment.present?
+          params[:link_attachment] = @content.link_attachment.to_s
+        end
       end
       if @content.respond_to?(:quote_post_id) && @content.quote_post_id.present?
         params[:quote_post_id] = @content.quote_post_id.to_s
@@ -115,6 +118,10 @@ module Social
     rescue => e
       Rails.logger.error("[Social] threads create_container failed: #{e.class} #{e.message}")
       nil
+    end
+
+    def wait_for_processing?
+      @content.image_url.present? || (@content.respond_to?(:link_attachment) && @content.link_attachment.present?)
     end
 
     def wait_for_container(creation_id)

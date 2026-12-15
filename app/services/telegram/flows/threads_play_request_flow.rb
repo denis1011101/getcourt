@@ -128,7 +128,7 @@ module Telegram
             "quote_post_id" => quote_post_id,
             "fetch_error" => fetched.error&.to_s
           )
-          key = quote_post_id.present? ? :threads_import_need_source : :threads_import_need_source_no_quote
+          key = quote_post_id.present? ? :threads_import_need_source : :threads_import_need_source_link_quote
           reply(key)
           return
         end
@@ -153,7 +153,7 @@ module Telegram
         image_file_id = extract_image_file_id
         clean_text = strip_urls(raw_text)
         if clean_text.blank? && image_file_id.blank?
-          key = state["quote_post_id"].present? ? :threads_import_need_source : :threads_import_need_source_no_quote
+          key = state["quote_post_id"].present? ? :threads_import_need_source : :threads_import_need_source_link_quote
           reply(key)
           return true
         end
@@ -200,8 +200,7 @@ module Telegram
             "source_url" => source_url,
             "quote_post_id" => quote_post_id
           )
-          key = quote_post_id.present? ? :threads_import_ai_failed : :threads_import_ai_failed_no_quote
-          reply(key)
+          reply(:threads_import_ai_failed)
           return
         end
 
@@ -212,8 +211,7 @@ module Telegram
             "source_url" => source_url,
             "quote_post_id" => quote_post_id
           )
-          key = quote_post_id.present? ? :threads_import_extract_failed : :threads_import_extract_failed_no_quote
-          reply(key)
+          reply(:threads_import_extract_failed)
           return
         end
 
@@ -302,7 +300,8 @@ module Telegram
       end
 
       def publish_and_report(play_request, quote_post_id:, already_existed:)
-        content = Social::Content::PlayRequestQuote.new(play_request, quote_post_id: quote_post_id)
+        primary_mode = quote_post_id.present? ? :quote_id : :quote_link
+        content = Social::Content::PlayRequestQuote.new(play_request, quote_post_id: quote_post_id, mode: primary_mode)
         url = content.play_request_url
         tag = content.topic_tag
 
@@ -314,13 +313,6 @@ module Telegram
 
         unless play_request.open?
           reply(:threads_import_closed, url: url)
-          return
-        end
-
-        resuming_container = container_id_from(existing_post)
-        if quote_post_id.blank? && resuming_container.blank?
-          key = already_existed ? :threads_import_existing_no_quote : :threads_import_created_no_quote
-          reply(key, url: url)
           return
         end
 
@@ -340,30 +332,65 @@ module Telegram
           return
         end
 
-        result = begin
-          service = Social::ThreadsPostingService.new(
-            content: content,
-            locale: :en,
-            creation_id: claim[:creation_id],
-            on_container_created: ->(cid) { record_container_id(claim, cid) }
-          )
-          service.call_with_result
-        rescue StandardError
-          release_social_post(claim) if claim[:token].to_s.start_with?(CLAIM_PREFIX)
-          raise
-        end
+        resuming = claim[:status] == :resume_container
+        result = run_threads_publish(content: content, claim: claim)
 
         if result.published?
           complete_social_post(claim, result.post_id)
-          reply(:threads_import_published, url: url, tag: tag, post_id: result.post_id)
-        elsif result.retryable_new_container
-          release_social_post(claim)
-          reply(:threads_import_publish_failed, url: url)
-        else
+          key = (!resuming && primary_mode == :quote_link) ? :threads_import_published_link_quote : :threads_import_published
+          reply(key, url: url, tag: tag, post_id: result.post_id)
+          return
+        end
+
+        if result.uncertain?
           # Keep persisted container:<creation_id> so retries resume the same container
           # idempotently instead of creating a duplicate post.
           reply(:threads_import_publish_uncertain, url: url)
+          return
         end
+
+        # Primary quote attempt definitely failed before publishing (create_failed or container ERROR/EXPIRED).
+        # Fall back to a regular card post with the original post link unless we were resuming an expired container.
+        if !resuming
+          reset_claim_for_fallback(claim)
+          fallback_content = Social::Content::PlayRequestQuote.new(play_request, mode: :fallback_card)
+          fallback_result = run_threads_publish(content: fallback_content, claim: claim)
+
+          if fallback_result.published?
+            complete_social_post(claim, fallback_result.post_id)
+            reply(:threads_import_published_fallback, url: url, tag: tag, post_id: fallback_result.post_id)
+            return
+          end
+
+          if fallback_result.uncertain?
+            reply(:threads_import_publish_uncertain, url: url)
+            return
+          end
+        end
+
+        release_social_post(claim)
+        reply(:threads_import_publish_failed, url: url)
+      end
+
+      def run_threads_publish(content:, claim:)
+        service = Social::ThreadsPostingService.new(
+          content: content,
+          locale: :en,
+          creation_id: claim[:creation_id],
+          on_container_created: ->(cid) { record_container_id(claim, cid) }
+        )
+        service.call_with_result
+      rescue StandardError
+        release_social_post(claim) if claim[:token].to_s.start_with?(CLAIM_PREFIX)
+        raise
+      end
+
+      def reset_claim_for_fallback(claim)
+        new_token = "#{CLAIM_PREFIX}#{SecureRandom.uuid}"
+        SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil)
+          .update_all(external_post_id: new_token, updated_at: Time.current)
+        claim[:token] = new_token
+        claim[:creation_id] = nil
       end
 
       def create_or_reuse_play_request(user:, source_url:, draft:)
