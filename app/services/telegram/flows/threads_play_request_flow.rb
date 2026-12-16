@@ -8,12 +8,16 @@ module Telegram
     # Trusted-sender Telegram flow:
     # Share a public Threads post URL -> fetch post text + numeric ID via Meta API ->
     # extract PlayRequest attributes via Ai::ThreadsPostDraft -> ask for city if missing ->
-    # create PlayRequest -> quote-post from GetCourt on Threads with card image & city topic_tag.
+    # create PlayRequest -> publish on Threads (quote by ID + card -> quote by link -> card fallback).
     class ThreadsPlayRequestFlow
       SESSION_TTL = 30.minutes
       CLAIM_TIMEOUT = 30.minutes
       CLAIM_PREFIX = "claim:"
       CONTAINER_PREFIX = "container:"
+      CONTAINER_FALLBACK_PREFIX = "container_fallback:"
+      PENDING_PREFIX = "pending:"
+      PENDING_FALLBACK_PREFIX = "pending_fallback:"
+      FALLBACK_POST_PREFIX = "fallback:"
       CANCEL_WORDS = %w[/cancel cancel отмена].freeze
 
       class << self
@@ -128,7 +132,7 @@ module Telegram
             "quote_post_id" => quote_post_id,
             "fetch_error" => fetched.error&.to_s
           )
-          key = quote_post_id.present? ? :threads_import_need_source : :threads_import_need_source_no_quote
+          key = quote_post_id.present? ? :threads_import_need_source : :threads_import_need_source_link_quote
           reply(key)
           return
         end
@@ -153,7 +157,7 @@ module Telegram
         image_file_id = extract_image_file_id
         clean_text = strip_urls(raw_text)
         if clean_text.blank? && image_file_id.blank?
-          key = state["quote_post_id"].present? ? :threads_import_need_source : :threads_import_need_source_no_quote
+          key = state["quote_post_id"].present? ? :threads_import_need_source : :threads_import_need_source_link_quote
           reply(key)
           return true
         end
@@ -200,8 +204,7 @@ module Telegram
             "source_url" => source_url,
             "quote_post_id" => quote_post_id
           )
-          key = quote_post_id.present? ? :threads_import_ai_failed : :threads_import_ai_failed_no_quote
-          reply(key)
+          reply(:threads_import_ai_failed)
           return
         end
 
@@ -212,8 +215,7 @@ module Telegram
             "source_url" => source_url,
             "quote_post_id" => quote_post_id
           )
-          key = quote_post_id.present? ? :threads_import_extract_failed : :threads_import_extract_failed_no_quote
-          reply(key)
+          reply(:threads_import_extract_failed)
           return
         end
 
@@ -252,21 +254,27 @@ module Telegram
         active = active_play_request_for(user, source_url)
 
         if social_post.posted_at.present?
-          if active
-            reply(:threads_import_already_published, url: play_request_url_for(active), post_id: social_post.external_post_id)
-          else
-            reply(:threads_import_already_published_expired, post_id: social_post.external_post_id)
-          end
+          reply_already_published(social_post.external_post_id, play_request: active)
           return true
         end
 
-        if (creation_id = container_id_from(social_post))
+        token_info = parse_unpublished_token(social_post.external_post_id)
+        if token_info[:creation_id].present?
+          if token_info[:state] == :leased_container && social_post.updated_at >= CLAIM_TIMEOUT.ago
+            if active
+              reply(:threads_import_already_in_progress, url: play_request_url_for(active))
+            else
+              reply(:threads_import_publish_uncertain_expired)
+            end
+            return true
+          end
+
           if active
             publish_and_report(active, quote_post_id: quote_post_id, already_existed: true)
             return true
           end
 
-          return handle_pending_container_without_active_request(social_post, creation_id)
+          return handle_pending_container_without_active_request(social_post, token_info)
         end
 
         if social_post.updated_at >= CLAIM_TIMEOUT.ago
@@ -281,20 +289,30 @@ module Telegram
         false
       end
 
-      def handle_pending_container_without_active_request(social_post, creation_id)
-        status = Social::ThreadsPostingService.new(content: nil, locale: :en).container_status(creation_id)
+      def handle_pending_container_without_active_request(social_post, token_info)
+        claim = lock_existing_container(social_post, token_info)
+        unless claim
+          reply(:threads_import_publish_uncertain_expired)
+          return true
+        end
+
+        status = Social::ThreadsPostingService.new(content: nil, locale: :en).container_status(claim[:creation_id])
         case status
         when "PUBLISHED"
-          social_post.update!(posted_at: Time.current)
-          reply(:threads_import_already_published_expired, post_id: creation_id)
+          complete_social_post(claim, claim[:creation_id])
+          reply_already_published(stored_published_id(claim[:creation_id], fallback: claim[:fallback]), play_request: nil)
           true
         when *Social::ThreadsPostingService::TERMINAL_CONTAINER_STATUSES
-          social_post.destroy!
+          release_social_post(claim)
           false
         else
+          park_container_for_retry(claim)
           reply(:threads_import_publish_uncertain_expired)
           true
         end
+      rescue StandardError
+        park_container_for_retry(claim) if claim
+        raise
       end
 
       def handle_existing_request(play_request, quote_post_id:)
@@ -302,25 +320,19 @@ module Telegram
       end
 
       def publish_and_report(play_request, quote_post_id:, already_existed:)
-        content = Social::Content::PlayRequestQuote.new(play_request, quote_post_id: quote_post_id)
+        primary_mode = quote_post_id.present? ? :quote_id : :quote_link
+        content = Social::Content::PlayRequestQuote.new(play_request, quote_post_id: quote_post_id, mode: primary_mode)
         url = content.play_request_url
         tag = content.topic_tag
 
         existing_post = SocialPost.find_by(network: "threads", kind: content.kind, dedup_key: content.dedup_key)
         if existing_post&.posted_at.present?
-          reply(:threads_import_already_published, url: url, post_id: existing_post.external_post_id)
+          reply_already_published(existing_post.external_post_id, play_request: play_request)
           return
         end
 
         unless play_request.open?
           reply(:threads_import_closed, url: url)
-          return
-        end
-
-        resuming_container = container_id_from(existing_post)
-        if quote_post_id.blank? && resuming_container.blank?
-          key = already_existed ? :threads_import_existing_no_quote : :threads_import_created_no_quote
-          reply(key, url: url)
           return
         end
 
@@ -333,37 +345,74 @@ module Telegram
         claim = acquire_social_post_claim(content)
         case claim[:status]
         when :already_published
-          reply(:threads_import_already_published, url: url, post_id: claim[:post_id])
+          reply_already_published(claim[:post_id], play_request: play_request)
           return
         when :in_progress
           reply(:threads_import_already_in_progress, url: url)
           return
         end
 
-        result = begin
-          service = Social::ThreadsPostingService.new(
-            content: content,
-            locale: :en,
-            creation_id: claim[:creation_id],
-            on_container_created: ->(cid) { record_container_id(claim, cid) }
-          )
-          service.call_with_result
-        rescue StandardError
-          release_social_post(claim) if claim[:token].to_s.start_with?(CLAIM_PREFIX)
-          raise
-        end
+        resuming = claim[:status] == :resume_container
+        result = run_threads_publish(content: content, claim: claim)
 
         if result.published?
           complete_social_post(claim, result.post_id)
-          reply(:threads_import_published, url: url, tag: tag, post_id: result.post_id)
-        elsif result.retryable_new_container
-          release_social_post(claim)
-          reply(:threads_import_publish_failed, url: url)
-        else
-          # Keep persisted container:<creation_id> so retries resume the same container
-          # idempotently instead of creating a duplicate post.
-          reply(:threads_import_publish_uncertain, url: url)
+          key = if claim[:fallback]
+            :threads_import_published_fallback
+          elsif !resuming && primary_mode == :quote_link
+            :threads_import_published_link_quote
+          else
+            :threads_import_published
+          end
+          reply(key, url: url, tag: tag, post_id: result.post_id)
+          return
         end
+
+        if result.uncertain?
+          park_container_for_retry(claim)
+          reply(:threads_import_publish_uncertain, url: url)
+          return
+        end
+
+        # Fall back to a regular card post ONLY when Meta explicitly rejected the quote
+        # (4xx create rejection or container ERROR) — never on timeouts or 5xx network errors.
+        if !resuming && result.quote_rejected?
+          reset_claim_for_fallback(claim)
+          fallback_content = Social::Content::PlayRequestQuote.new(play_request, mode: :fallback_card)
+          fallback_result = run_threads_publish(content: fallback_content, claim: claim)
+
+          if fallback_result.published?
+            complete_social_post(claim, fallback_result.post_id)
+            reply(:threads_import_published_fallback, url: url, tag: tag, post_id: fallback_result.post_id)
+            return
+          end
+
+          if fallback_result.uncertain?
+            park_container_for_retry(claim)
+            reply(:threads_import_publish_uncertain, url: url)
+            return
+          end
+        end
+
+        release_social_post(claim)
+        reply(:threads_import_publish_failed, url: url)
+      end
+
+      def run_threads_publish(content:, claim:)
+        service = Social::ThreadsPostingService.new(
+          content: content,
+          locale: :en,
+          creation_id: claim[:creation_id],
+          on_container_created: ->(cid) { record_container_id(claim, cid) }
+        )
+        service.call_with_result
+      rescue StandardError
+        if claim[:token].to_s.start_with?(CLAIM_PREFIX)
+          release_social_post(claim)
+        else
+          park_container_for_retry(claim)
+        end
+        raise
       end
 
       def create_or_reuse_play_request(user:, source_url:, draft:)
@@ -490,33 +539,72 @@ module Telegram
           external_post_id: token,
           posted_at: nil
         )
-        { status: :claimed, record_id: post.id, token: token, creation_id: nil }
+        { status: :claimed, record_id: post.id, token: token, creation_id: nil, fallback: false }
       rescue ActiveRecord::RecordNotUnique
         post = SocialPost.find_by!(network: "threads", kind: content.kind, dedup_key: content.dedup_key)
         return { status: :already_published, post_id: post.external_post_id } if post.posted_at?
 
-        if (creation_id = container_id_from(post))
-          return { status: :resume_container, record_id: post.id, token: post.external_post_id, creation_id: creation_id }
+        token_info = parse_unpublished_token(post.external_post_id)
+        if token_info[:creation_id].present?
+          locked = lock_existing_container(post, token_info)
+          return locked || { status: :in_progress }
         end
 
         return { status: :in_progress } if post.updated_at >= CLAIM_TIMEOUT.ago
 
-        taken = SocialPost.where(id: post.id, posted_at: nil)
+        taken = SocialPost.where(id: post.id, external_post_id: post.external_post_id, posted_at: nil)
           .where("updated_at < ?", CLAIM_TIMEOUT.ago)
           .update_all(external_post_id: token, updated_at: Time.current)
         if taken == 1
-          { status: :claimed, record_id: post.id, token: token, creation_id: nil }
+          { status: :claimed, record_id: post.id, token: token, creation_id: nil, fallback: false }
         else
           { status: :in_progress }
         end
       end
 
+      def lock_existing_container(post, token_info)
+        return nil if token_info[:state] == :leased_container && post.updated_at >= CLAIM_TIMEOUT.ago
+
+        cid = token_info[:creation_id]
+        fallback = token_info[:fallback] == true
+        new_token = leased_container_token(cid, fallback: fallback)
+        scope = SocialPost.where(id: post.id, external_post_id: post.external_post_id, posted_at: nil)
+        scope = scope.where("updated_at < ?", CLAIM_TIMEOUT.ago) if token_info[:state] == :leased_container
+
+        taken = scope.update_all(external_post_id: new_token, updated_at: Time.current)
+        return nil unless taken == 1
+
+        { status: :resume_container, record_id: post.id, token: new_token, creation_id: cid, fallback: fallback }
+      end
+
       def record_container_id(claim, creation_id)
-        container_token = "#{CONTAINER_PREFIX}#{creation_id}"
-        SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil)
-          .update_all(external_post_id: container_token, updated_at: Time.current)
-        claim[:token] = container_token
+        new_token = leased_container_token(creation_id, fallback: claim[:fallback])
+        updated = SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil)
+          .update_all(external_post_id: new_token, updated_at: Time.current)
+        raise "Social post lease was lost" unless updated == 1
+
+        claim[:token] = new_token
         claim[:creation_id] = creation_id
+      end
+
+      def park_container_for_retry(claim)
+        return if claim[:creation_id].blank?
+
+        parked_token = pending_container_token(claim[:creation_id], fallback: claim[:fallback])
+        SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil)
+          .update_all(external_post_id: parked_token, updated_at: Time.current)
+        claim[:token] = parked_token
+      end
+
+      def reset_claim_for_fallback(claim)
+        new_token = "#{CLAIM_PREFIX}#{SecureRandom.uuid}"
+        updated = SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil)
+          .update_all(external_post_id: new_token, updated_at: Time.current)
+        raise "Social post lease was lost" unless updated == 1
+
+        claim[:token] = new_token
+        claim[:creation_id] = nil
+        claim[:fallback] = true
       end
 
       def release_social_post(claim)
@@ -525,15 +613,62 @@ module Telegram
 
       def complete_social_post(claim, post_id)
         now = Time.current
+        stored_id = stored_published_id(post_id, fallback: claim[:fallback])
         SocialPost.where(id: claim[:record_id], external_post_id: claim[:token], posted_at: nil)
-          .update_all(external_post_id: post_id, posted_at: now, updated_at: now)
+          .update_all(external_post_id: stored_id, posted_at: now, updated_at: now)
       end
 
-      def container_id_from(social_post)
-        return nil unless social_post && social_post.posted_at.nil?
+      def leased_container_token(creation_id, fallback:)
+        prefix = fallback ? CONTAINER_FALLBACK_PREFIX : CONTAINER_PREFIX
+        "#{prefix}#{creation_id}:#{SecureRandom.uuid}"
+      end
 
-        raw = social_post.external_post_id.to_s
-        raw.delete_prefix(CONTAINER_PREFIX).presence if raw.start_with?(CONTAINER_PREFIX)
+      def pending_container_token(creation_id, fallback:)
+        prefix = fallback ? PENDING_FALLBACK_PREFIX : PENDING_PREFIX
+        "#{prefix}#{creation_id}"
+      end
+
+      def stored_published_id(post_id, fallback:)
+        clean = display_post_id(post_id)
+        fallback ? "#{FALLBACK_POST_PREFIX}#{clean}" : clean
+      end
+
+      def fallback_published?(external_post_id)
+        external_post_id.to_s.start_with?(FALLBACK_POST_PREFIX)
+      end
+
+      def display_post_id(external_post_id)
+        external_post_id.to_s.delete_prefix(FALLBACK_POST_PREFIX)
+      end
+
+      def reply_already_published(external_post_id, play_request:)
+        post_id = display_post_id(external_post_id)
+        is_fallback = fallback_published?(external_post_id)
+
+        if play_request
+          key = is_fallback ? :threads_import_already_published_fallback : :threads_import_already_published
+          reply(key, url: play_request_url_for(play_request), post_id: post_id)
+        else
+          key = is_fallback ? :threads_import_already_published_fallback_expired : :threads_import_already_published_expired
+          reply(key, post_id: post_id)
+        end
+      end
+
+      def parse_unpublished_token(raw)
+        str = raw.to_s
+        if str.start_with?(PENDING_FALLBACK_PREFIX)
+          { state: :pending, creation_id: str.delete_prefix(PENDING_FALLBACK_PREFIX).presence, fallback: true }
+        elsif str.start_with?(PENDING_PREFIX)
+          { state: :pending, creation_id: str.delete_prefix(PENDING_PREFIX).presence, fallback: false }
+        elsif str.start_with?(CONTAINER_FALLBACK_PREFIX)
+          cid = str.delete_prefix(CONTAINER_FALLBACK_PREFIX).split(":", 2).first.presence
+          { state: :leased_container, creation_id: cid, fallback: true }
+        elsif str.start_with?(CONTAINER_PREFIX)
+          cid = str.delete_prefix(CONTAINER_PREFIX).split(":", 2).first.presence
+          { state: :leased_container, creation_id: cid, fallback: false }
+        else
+          { state: :leased_claim, creation_id: nil, fallback: false }
+        end
       end
 
       def notify_new_city_if_needed(play_request)

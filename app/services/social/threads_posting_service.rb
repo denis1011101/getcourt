@@ -16,13 +16,17 @@ module Social
     TERMINAL_CONTAINER_STATUSES = %w[ERROR EXPIRED].freeze
     READY_CONTAINER_STATUSES = %w[FINISHED PUBLISHED].freeze
 
-    Result = Struct.new(:post_id, :creation_id, :status, :retryable_new_container, :error, keyword_init: true) do
+    Result = Struct.new(:post_id, :creation_id, :status, :retryable_new_container, :quote_rejected, :error, keyword_init: true) do
       def published?
         post_id.present?
       end
 
       def uncertain?
         !published? && !retryable_new_container
+      end
+
+      def quote_rejected?
+        quote_rejected == true
       end
     end
 
@@ -49,28 +53,36 @@ module Social
     end
 
     def call_with_result
-      return Result.new(status: :not_configured, retryable_new_container: true) unless self.class.configured?
+      return Result.new(status: :not_configured, retryable_new_container: true, quote_rejected: false) unless self.class.configured?
 
       creation_id = @existing_creation_id
       if creation_id.present?
         status = wait_for_container(creation_id)
         return terminal_container_result(creation_id, status) if TERMINAL_CONTAINER_STATUSES.include?(status)
-        return Result.new(creation_id: creation_id, status: :in_progress, retryable_new_container: false) unless READY_CONTAINER_STATUSES.include?(status)
+        return Result.new(creation_id: creation_id, status: :in_progress, retryable_new_container: false, quote_rejected: false) unless READY_CONTAINER_STATUSES.include?(status)
       else
-        creation_id = create_container
-        return Result.new(status: :create_failed, retryable_new_container: true) unless creation_id
+        create_result = create_container
+        unless create_result[:id].present?
+          return Result.new(
+            status: :create_failed,
+            retryable_new_container: true,
+            quote_rejected: create_result[:quote_rejected] == true,
+            error: create_result[:error]
+          )
+        end
 
+        creation_id = create_result[:id]
         @on_container_created&.call(creation_id)
 
-        if @content.image_url.present?
+        if wait_for_processing?
           status = wait_for_container(creation_id)
           return terminal_container_result(creation_id, status) if TERMINAL_CONTAINER_STATUSES.include?(status)
-          return Result.new(creation_id: creation_id, status: :in_progress, retryable_new_container: false) unless READY_CONTAINER_STATUSES.include?(status)
+          return Result.new(creation_id: creation_id, status: :in_progress, retryable_new_container: false, quote_rejected: false) unless READY_CONTAINER_STATUSES.include?(status)
         end
       end
 
       publish_result = publish(creation_id)
-      return Result.new(post_id: publish_result[:id], creation_id: creation_id, status: :published, retryable_new_container: false) if publish_result[:id].present?
+      return Result.new(post_id: publish_result[:id], creation_id: creation_id, status: :published, retryable_new_container: false, quote_rejected: false) if publish_result[:id].present?
 
       if publish_result[:definite_failure]
         status = fetch_container_status(creation_id)
@@ -79,7 +91,7 @@ module Social
 
       # Uncertain outcome (timeout / network error / 5xx after publish attempt):
       # keep creation_id so retries reuse it idempotently instead of creating a duplicate post.
-      Result.new(creation_id: creation_id, status: :uncertain, retryable_new_container: false, error: publish_result[:error])
+      Result.new(creation_id: creation_id, status: :uncertain, retryable_new_container: false, quote_rejected: false, error: publish_result[:error])
     end
 
     # Inspects an already-created container status without creating a new container.
@@ -102,6 +114,9 @@ module Social
         params[:image_url] = @content.image_url
       else
         params[:media_type] = "TEXT"
+        if @content.respond_to?(:link_attachment) && @content.link_attachment.present?
+          params[:link_attachment] = @content.link_attachment.to_s
+        end
       end
       if @content.respond_to?(:quote_post_id) && @content.quote_post_id.present?
         params[:quote_post_id] = @content.quote_post_id.to_s
@@ -111,10 +126,22 @@ module Social
       end
 
       response = post_form(URI("#{HOST}/#{VERSION}/#{ENV['THREADS_USER_ID']}/threads"), params)
-      parse_id(response, action: "create_container")
+      if response.is_a?(Net::HTTPSuccess)
+        id = JSON.parse(response.body)["id"].to_s.presence
+        return { id: id, quote_rejected: false } if id
+
+        return { id: nil, quote_rejected: false, error: "empty container id" }
+      end
+
+      Rails.logger.error("[Social] threads create_container HTTP #{response.code}: #{response.body.to_s.first(300)}")
+      { id: nil, quote_rejected: response.code.to_i.between?(400, 499), error: "HTTP #{response.code}" }
     rescue => e
       Rails.logger.error("[Social] threads create_container failed: #{e.class} #{e.message}")
-      nil
+      { id: nil, quote_rejected: false, error: "#{e.class}: #{e.message}" }
+    end
+
+    def wait_for_processing?
+      @content.image_url.present? || (@content.respond_to?(:link_attachment) && @content.link_attachment.present?)
     end
 
     def wait_for_container(creation_id)
@@ -175,17 +202,9 @@ module Social
         creation_id: creation_id,
         status: status.downcase.to_sym,
         retryable_new_container: true,
+        quote_rejected: status == "ERROR",
         error: "container #{status}"
       )
-    end
-
-    def parse_id(response, action:)
-      unless response.is_a?(Net::HTTPSuccess)
-        Rails.logger.error("[Social] threads #{action} HTTP #{response.code}: #{response.body.to_s.first(300)}")
-        return nil
-      end
-
-      JSON.parse(response.body)["id"]
     end
 
     def post_form(uri, params)

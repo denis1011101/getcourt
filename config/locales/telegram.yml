@@ -624,6 +624,7 @@ ru:
     comment_label: 'Комментарий: %{value}'
     threads_import_cancelled: Импорт поста из Threads отменён.
     threads_import_need_source: Не удалось получить текст поста из Threads. Пришлите текст поста или скриншот (или /cancel для отмены).
+    threads_import_need_source_link_quote: "Не удалось получить текст поста через Meta API. Пришлите текст поста или скриншот — создам заявку на GetCourt и процитирую оригинал в Threads по ссылке (или /cancel для отмены)."
     threads_import_need_source_no_quote: "Не удалось получить текст и ID оригинала через Meta Threads API. Без ID цитирование оригинала в Threads невозможно.\n\nПришлите текст поста или скриншот, чтобы создать заявку на GetCourt (или /cancel для отмены)."
     threads_import_extract_failed: Не удалось распознать заявку (тип, спорт и описание). Пришлите текст поста или скриншот подробнее (или /cancel для отмены).
     threads_import_extract_failed_no_quote: "Не удалось распознать заявку (тип, спорт и описание). Без ID оригинала цитирование в Threads невозможно.\n\nПришлите текст поста или скриншот подробнее, чтобы создать заявку на GetCourt (или /cancel для отмены)."
@@ -632,8 +633,12 @@ ru:
     threads_import_ask_city: Город не определился, а он обязателен для заявки. Напишите город (желательно по-английски, например Yekaterinburg) или /cancel.
     threads_import_save_failed: "Не удалось сохранить заявку: %{errors}"
     threads_import_published: "Заявка создана и процитирована в Threads.\nТег: %{tag}\nThreads post ID: %{post_id}\n%{url}"
+    threads_import_published_link_quote: "Заявка создана и процитирована в Threads по ссылке (текстовая цитата).\nТег: %{tag}\nThreads post ID: %{post_id}\n%{url}"
+    threads_import_published_fallback: "Заявка создана. Цитирование оригинала недоступно — опубликован обычный пост с карточкой и ссылкой на оригинал.\nТег: %{tag}\nThreads post ID: %{post_id}\n%{url}"
     threads_import_already_published: "Эта ссылка уже импортирована и процитирована в Threads (post ID: %{post_id}).\n%{url}"
     threads_import_already_published_expired: "Этот пост уже был процитирован в Threads (post ID: %{post_id}). Предыдущая заявка истекла или закрыта, поэтому новая заявка и повторная цитата не созданы."
+    threads_import_already_published_fallback: "Эта ссылка уже импортирована и опубликована в Threads как карточка со ссылкой на оригинал (post ID: %{post_id}).\n%{url}"
+    threads_import_already_published_fallback_expired: "Этот пост уже был опубликован в Threads как карточка со ссылкой на оригинал (post ID: %{post_id}). Предыдущая заявка истекла или закрыта, поэтому новая заявка и повторный пост не созданы."
     threads_import_already_in_progress: "Публикация цитаты в Threads для этой заявки уже выполняется.\n%{url}"
     threads_import_closed: "Заявка уже закрыта, поэтому публикация цитаты в Threads не выполнена.\n%{url}"
     threads_import_created_no_quote: "Заявка создана на GetCourt: %{url}\n\nЦитирование в Threads не выполнено: не удалось получить ID оригинального поста через Meta API."
@@ -1255,6 +1260,7 @@ en:
     comment_label: 'Comment: %{value}'
     threads_import_cancelled: Threads post import cancelled.
     threads_import_need_source: Could not fetch the post text from Threads. Send the post text or a screenshot (or /cancel).
+    threads_import_need_source_link_quote: "Could not fetch the post text via Meta API. Send the post text or a screenshot — I will create the PlayRequest on GetCourt and quote the original on Threads via link (or /cancel)."
     threads_import_need_source_no_quote: "Could not fetch the original post text and ID via Meta Threads API. Quoting the original post on Threads is not possible without its ID.\n\nSend the post text or a screenshot to still create the PlayRequest on GetCourt (or /cancel)."
     threads_import_extract_failed: Could not extract request details (type, sport, and description). Send clearer post text or a screenshot (or /cancel).
     threads_import_extract_failed_no_quote: "Could not extract request details (type, sport, and description). Without the original post ID, quoting on Threads is not possible.\n\nSend clearer post text or a screenshot to create the PlayRequest on GetCourt (or /cancel)."
@@ -1263,8 +1269,12 @@ en:
     threads_import_ask_city: City could not be detected and is required for a PlayRequest. Reply with the city name (English preferred, e.g. Yekaterinburg) or /cancel.
     threads_import_save_failed: "Could not save PlayRequest: %{errors}"
     threads_import_published: "PlayRequest created and quoted on Threads.\nTopic tag: %{tag}\nThreads post ID: %{post_id}\n%{url}"
+    threads_import_published_link_quote: "PlayRequest created and quoted on Threads via link (text quote).\nTopic tag: %{tag}\nThreads post ID: %{post_id}\n%{url}"
+    threads_import_published_fallback: "PlayRequest created. Quoting was unavailable — published a card post with the original link.\nTopic tag: %{tag}\nThreads post ID: %{post_id}\n%{url}"
     threads_import_already_published: "This link was already imported and quoted on Threads (post ID: %{post_id}).\n%{url}"
     threads_import_already_published_expired: "This post was already quoted on Threads (post ID: %{post_id}). Its PlayRequest has expired or been closed, so no new request or duplicate quote was created."
+    threads_import_already_published_fallback: "This link was already imported and published on Threads as a card post with the original link (post ID: %{post_id}).\n%{url}"
+    threads_import_already_published_fallback_expired: "This post was already published on Threads as a card post with the original link (post ID: %{post_id}). Its PlayRequest has expired or been closed, so no new request or duplicate post was created."
     threads_import_already_in_progress: "Threads quote publishing for this PlayRequest is already in progress.\n%{url}"
     threads_import_closed: "This PlayRequest is already closed, so it was not quoted on Threads.\n%{url}"
     threads_import_created_no_quote: "PlayRequest created on GetCourt: %{url}\n\nNot quoted on Threads: original post ID could not be retrieved via Meta API."
@@ -1483,6 +1493,7 @@ es:
     comment_label: 'Comentario: %{value}'
     threads_import_cancelled: Importación desde Threads cancelada.
     threads_import_need_source: No se pudo obtener el texto de Threads. Envía el texto o una captura (o /cancel).
+    threads_import_need_source_link_quote: "No se pudo obtener el texto vía Meta API. Envía el texto o una captura — crearé la solicitud en GetCourt y citaré el original en Threads mediante enlace (o /cancel)."
     threads_import_need_source_no_quote: "No se pudo obtener el texto ni el ID original mediante la API de Meta Threads. Sin el ID no es posible citar la publicación original en Threads.\n\nEnvía el texto o una captura para crear la solicitud en GetCourt (o /cancel)."
     threads_import_extract_failed: No se pudieron extraer los datos (tipo, deporte y descripción). Envía el texto o una captura más clara (o /cancel).
     threads_import_extract_failed_no_quote: "No se pudieron extraer los datos (tipo, deporte y descripción). Sin el ID original no es posible citar en Threads.\n\nEnvía el texto o una captura para crear la solicitud en GetCourt (o /cancel)."
@@ -1491,8 +1502,12 @@ es:
     threads_import_ask_city: No se detectó la ciudad y es obligatoria. Responde con la ciudad (en inglés si es posible, p. ej. Yekaterinburg) o /cancel.
     threads_import_save_failed: "No se pudo guardar la solicitud: %{errors}"
     threads_import_published: "Solicitud creada y citada en Threads.\nEtiqueta: %{tag}\nID en Threads: %{post_id}\n%{url}"
+    threads_import_published_link_quote: "Solicitud creada y citada en Threads mediante enlace (cita de texto).\nEtiqueta: %{tag}\nID en Threads: %{post_id}\n%{url}"
+    threads_import_published_fallback: "Solicitud creada. No fue posible citar el original — se publicó una tarjeta con enlace al original.\nEtiqueta: %{tag}\nID en Threads: %{post_id}\n%{url}"
     threads_import_already_published: "Este enlace ya fue importado y citado en Threads (ID: %{post_id}).\n%{url}"
     threads_import_already_published_expired: "Esta publicación ya fue citada en Threads (ID: %{post_id}). Su solicitud expiró o se cerró, así que no se creó otra solicitud ni una cita duplicada."
+    threads_import_already_published_fallback: "Este enlace ya fue importado y publicado en Threads como tarjeta con enlace al original (ID: %{post_id}).\n%{url}"
+    threads_import_already_published_fallback_expired: "Esta publicación ya fue publicada en Threads como tarjeta con enlace al original (ID: %{post_id}). Su solicitud expiró o se cerró, así que no se creó otra solicitud ni un duplicado."
     threads_import_already_in_progress: "La publicación de la cita en Threads ya está en curso.\n%{url}"
     threads_import_closed: "Esta solicitud ya está cerrada, por lo que no se citó en Threads.\n%{url}"
     threads_import_created_no_quote: "Solicitud creada en GetCourt: %{url}\n\nNo citada en Threads: no se pudo obtener el ID de la publicación original vía Meta API."
