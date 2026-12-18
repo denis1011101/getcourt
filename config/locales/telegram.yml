@@ -648,6 +648,15 @@ ru:
     threads_import_publish_failed: "Заявка создана на GetCourt: %{url}\n\nНе удалось опубликовать цитату в Threads (ошибка API). Попробуйте отправить ссылку повторно."
     threads_import_publish_uncertain: "Заявка создана на GetCourt: %{url}\n\nThreads не подтвердил публикацию вовремя (возможен таймаут или обработка картинки). Отправьте ссылку повторно — бот проверит тот же контейнер без создания дубля."
     threads_import_publish_uncertain_expired: "Статус предыдущей публикации этого поста в Threads ещё не подтверждён, поэтому новая заявка и повторный пост не созданы."
+    threads_import_tag_line: "Тег: %{tag}"
+    threads_import_follow_button: "Подписаться на @%{username}"
+    threads_import_plain_published: "Обычная цитата опубликована в Threads (без заявки на GetCourt).%{tag_line}\nThreads post ID: %{post_id}"
+    threads_import_plain_published_link_quote: "Обычная цитата опубликована в Threads по ссылке (без заявки на GetCourt).%{tag_line}\nThreads post ID: %{post_id}"
+    threads_import_plain_already_published: "Этот пост уже был процитирован в Threads (post ID: %{post_id})."
+    threads_import_plain_already_in_progress: "Публикация цитаты в Threads для этого поста уже выполняется."
+    threads_import_plain_not_configured: "Публикация цитаты в Threads пропущена: не заданы THREADS_ACCESS_TOKEN / THREADS_USER_ID."
+    threads_import_plain_publish_failed: "Не удалось опубликовать цитату в Threads (ошибка API). Попробуйте отправить ссылку повторно."
+    threads_import_plain_publish_uncertain: "Threads не подтвердил публикацию цитаты вовремя. Отправьте ссылку повторно — бот проверит тот же контейнер без создания дубля."
 en:
   telegram:
     main_menu: 'Main menu:'
@@ -1284,6 +1293,15 @@ en:
     threads_import_publish_failed: "PlayRequest created on GetCourt: %{url}\n\nFailed to publish quote post on Threads. Resend the link to retry."
     threads_import_publish_uncertain: "PlayRequest created on GetCourt: %{url}\n\nThreads did not confirm publication in time (timeout or image still processing). Resend the link to check/complete the same container without creating a duplicate."
     threads_import_publish_uncertain_expired: "The previous Threads publication status for this post is still unconfirmed, so no new request or duplicate post was created."
+    threads_import_tag_line: "Topic tag: %{tag}"
+    threads_import_follow_button: "Follow @%{username}"
+    threads_import_plain_published: "Plain quote published on Threads (no GetCourt request created).%{tag_line}\nThreads post ID: %{post_id}"
+    threads_import_plain_published_link_quote: "Plain quote published on Threads via link (no GetCourt request created).%{tag_line}\nThreads post ID: %{post_id}"
+    threads_import_plain_already_published: "This post was already quoted on Threads (post ID: %{post_id})."
+    threads_import_plain_already_in_progress: "Threads quote publishing for this post is already in progress."
+    threads_import_plain_not_configured: "Threads quote skipped: THREADS_ACCESS_TOKEN / THREADS_USER_ID are not configured."
+    threads_import_plain_publish_failed: "Failed to publish quote post on Threads. Resend the link to retry."
+    threads_import_plain_publish_uncertain: "Threads did not confirm publication in time. Resend the link to check/complete the same container without creating a duplicate."
 es:
   telegram:
     bot_moved_to_site: Todas las acciones están disponibles en getcourt.co.
@@ -1517,3 +1535,12 @@ es:
     threads_import_publish_failed: "Solicitud creada en GetCourt: %{url}\n\nError al publicar la cita en Threads. Reenvía el enlace para reintentar."
     threads_import_publish_uncertain: "Solicitud creada en GetCourt: %{url}\n\nThreads no confirmó la publicación a tiempo. Reenvía el enlace para comprobar el mismo contenedor sin duplicar la publicación."
     threads_import_publish_uncertain_expired: "El estado de la publicación anterior en Threads aún no está confirmado, así que no se creó una nueva solicitud ni un duplicado."
+    threads_import_tag_line: "Etiqueta: %{tag}"
+    threads_import_follow_button: "Seguir a @%{username}"
+    threads_import_plain_published: "Cita publicada en Threads (sin crear solicitud en GetCourt).%{tag_line}\nID en Threads: %{post_id}"
+    threads_import_plain_published_link_quote: "Cita publicada en Threads mediante enlace (sin crear solicitud en GetCourt).%{tag_line}\nID en Threads: %{post_id}"
+    threads_import_plain_already_published: "Esta publicación ya fue citada en Threads (ID: %{post_id})."
+    threads_import_plain_already_in_progress: "La publicación de la cita en Threads para este post ya está en curso."
+    threads_import_plain_not_configured: "Publicación en Threads omitida: faltan THREADS_ACCESS_TOKEN / THREADS_USER_ID."
+    threads_import_plain_publish_failed: "Error al publicar la cita en Threads. Reenvía el enlace para reintentar."
+    threads_import_plain_publish_uncertain: "Threads no confirmó la publicación a tiempo. Reenvía el enlace para comprobar el mismo contenedor sin duplicar la publicación."

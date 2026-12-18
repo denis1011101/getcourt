@@ -2,6 +2,7 @@
 
 require "marcel"
 require "securerandom"
+require "uri"
 
 module Telegram
   module Flows
@@ -18,6 +19,7 @@ module Telegram
       PENDING_PREFIX = "pending:"
       PENDING_FALLBACK_PREFIX = "pending_fallback:"
       FALLBACK_POST_PREFIX = "fallback:"
+      QUOTE_KINDS = %w[play_request_quote threads_plain_quote].freeze
       CANCEL_WORDS = %w[/cancel cancel отмена].freeze
 
       class << self
@@ -209,6 +211,12 @@ module Telegram
         end
 
         attrs = normalize_draft(extraction[:draft])
+        if plain_quote_draft?(attrs)
+          clear_state
+          finalize_plain_quote(user: user, source_url: source_url, quote_post_id: quote_post_id, draft: attrs)
+          return
+        end
+
         if attrs[:kind].blank? || attrs[:sport].blank? || attrs[:description].blank?
           write_state(
             "step" => "awaiting_source",
@@ -247,9 +255,67 @@ module Telegram
         publish_and_report(play_request, quote_post_id: quote_post_id, already_existed: false)
       end
 
+      def finalize_plain_quote(user:, source_url:, quote_post_id:, draft:)
+        return if handle_existing_social_post(user: user, source_url: source_url, quote_post_id: quote_post_id)
+
+        primary_mode = quote_post_id.present? ? :quote_id : :quote_link
+        content = Social::Content::ThreadsPlainQuote.new(
+          source_url: source_url,
+          description: draft[:description],
+          quote_post_id: quote_post_id,
+          city: draft[:city],
+          sport: draft[:sport],
+          mode: primary_mode
+        )
+        tag = content.topic_tag
+
+        unless Social::ThreadsPostingService.configured?
+          reply(:threads_import_plain_not_configured)
+          return
+        end
+
+        claim = acquire_social_post_claim(content)
+        case claim[:status]
+        when :already_published
+          reply(:threads_import_plain_already_published, post_id: display_post_id(claim[:post_id]))
+          return
+        when :in_progress
+          reply(:threads_import_plain_already_in_progress)
+          return
+        end
+
+        resuming = claim[:status] == :resume_container
+        result = run_threads_publish(content: content, claim: claim)
+
+        if result.published?
+          complete_social_post(claim, result.post_id)
+          key = !resuming && primary_mode == :quote_link ? :threads_import_plain_published_link_quote : :threads_import_plain_published
+          reply(
+            key,
+            tag_line: formatted_tag_line(tag),
+            post_id: result.post_id,
+            buttons: follow_buttons_for(content.source_url)
+          )
+          return
+        end
+
+        if result.uncertain?
+          park_container_for_retry(claim)
+          reply(:threads_import_plain_publish_uncertain)
+          return
+        end
+
+        release_social_post(claim)
+        reply(:threads_import_plain_publish_failed)
+      end
+
       def handle_existing_social_post(user:, source_url:, quote_post_id:)
         social_post = find_quote_social_post(source_url)
         return false unless social_post
+
+        if social_post.kind == "threads_plain_quote"
+          return handle_existing_plain_quote_social_post(social_post, source_url: source_url)
+        end
 
         active = active_play_request_for(user, source_url)
 
@@ -286,6 +352,64 @@ module Telegram
           return true
         end
 
+        false
+      end
+
+      def handle_existing_plain_quote_social_post(social_post, source_url:)
+        if social_post.posted_at.present?
+          reply(:threads_import_plain_already_published, post_id: display_post_id(social_post.external_post_id))
+          return true
+        end
+
+        token_info = parse_unpublished_token(social_post.external_post_id)
+        if token_info[:creation_id].present?
+          if token_info[:state] == :leased_container && social_post.updated_at >= CLAIM_TIMEOUT.ago
+            reply(:threads_import_plain_already_in_progress)
+            return true
+          end
+
+          return resume_pending_plain_quote(social_post, token_info, source_url: source_url)
+        end
+
+        if social_post.updated_at >= CLAIM_TIMEOUT.ago
+          reply(:threads_import_plain_already_in_progress)
+          return true
+        end
+
+        false
+      end
+
+      def resume_pending_plain_quote(social_post, token_info, source_url:)
+        unless Social::ThreadsPostingService.configured?
+          reply(:threads_import_plain_not_configured)
+          return true
+        end
+
+        claim = lock_existing_container(social_post, token_info)
+        unless claim
+          reply(:threads_import_plain_already_in_progress)
+          return true
+        end
+
+        result = run_threads_publish(content: nil, claim: claim)
+        if result.published?
+          complete_social_post(claim, result.post_id)
+          reply(
+            :threads_import_plain_published,
+            tag_line: "",
+            post_id: result.post_id,
+            buttons: follow_buttons_for(source_url)
+          )
+          return true
+        end
+
+        if result.uncertain?
+          park_container_for_retry(claim)
+          reply(:threads_import_plain_publish_uncertain)
+          return true
+        end
+
+        release_social_post(claim)
         false
       end
 
@@ -364,7 +488,8 @@ module Telegram
           else
             :threads_import_published
           end
-          reply(key, url: url, tag: tag, post_id: result.post_id)
+          buttons = claim[:fallback] ? nil : follow_buttons_for(content.source_url)
+          reply(key, url: url, tag: tag, post_id: result.post_id, buttons: buttons)
           return
         end
 
@@ -463,7 +588,7 @@ module Telegram
         normalized = PlayRequest.source_from(source_url)
         return nil if normalized.blank?
 
-        SocialPost.find_by(network: "threads", kind: "play_request_quote", dedup_key: "source:#{normalized}")
+        SocialPost.find_by(network: "threads", kind: QUOTE_KINDS, dedup_key: "source:#{normalized}")
       end
 
       def play_request_url_for(play_request)
@@ -476,7 +601,7 @@ module Telegram
 
       def extract_draft(text:, image_file_id:)
         draft = with_uploaded_screenshot(image_file_id) do |upload|
-          Ai::ThreadsPostDraft.new.call(message: text.to_s, screenshot: upload)
+          Ai::ThreadsPostDraft.new.call(message: text.to_s, screenshot: upload, allow_plain_quote: true)
         end
         { status: :ok, draft: draft.is_a?(Hash) ? draft : {} }
       rescue StandardError => e
@@ -508,6 +633,9 @@ module Telegram
 
       def normalize_draft(draft)
         hash = draft.is_a?(Hash) ? draft.symbolize_keys : {}
+        post_type = hash[:post_type].to_s
+        post_type = nil unless %w[play_request plain_quote].include?(post_type)
+
         kind = hash[:kind].to_s
         kind = nil unless PlayRequest::KINDS.include?(kind)
 
@@ -519,6 +647,7 @@ module Telegram
 
         description = hash[:description].to_s.squish.first(500).presence
         {
+          post_type: post_type,
           kind: kind,
           city: hash[:city].to_s.squish.presence,
           sport: sport,
@@ -528,6 +657,10 @@ module Telegram
           proposed_time: hash[:proposed_time].presence,
           court_name: hash[:court_name].to_s.squish.presence
         }
+      end
+
+      def plain_quote_draft?(attrs)
+        attrs[:post_type] == "plain_quote" && attrs[:description].present?
       end
 
       def acquire_social_post_claim(content)
@@ -753,9 +886,36 @@ module Telegram
         @locale ||= Telegram::Helpers::UserLookup.locale_for(@chat_id)
       end
 
-      def reply(key, **args)
+      def formatted_tag_line(tag)
+        return "" if tag.blank?
+
+        "\n#{Telegram::I18n.t(:threads_import_tag_line, locale: locale, tag: tag)}"
+      end
+
+      def threads_author_username(source_url)
+        uri = URI.parse(source_url.to_s)
+        match = uri.path.to_s.match(Social::ThreadsPostFetcher::PERMALINK_PATTERN)
+        match ? match[1] : nil
+      rescue URI::InvalidURIError
+        nil
+      end
+
+      def follow_buttons_for(source_url)
+        username = threads_author_username(source_url)
+        return nil if username.blank?
+
+        url = "https://www.threads.net/intent/follow?#{URI.encode_www_form(username: username)}"
+        label = Telegram::I18n.t(:threads_import_follow_button, locale: locale, username: username)
+        [ [ { text: label, url: url } ] ]
+      end
+
+      def reply(key, buttons: nil, **args)
         text = Telegram::I18n.t(key, locale: locale, **args)
-        Telegram::Api.send_simple(@chat_id, text, parse_mode: nil)
+        if buttons.present?
+          Telegram::Api.send_with_buttons(@chat_id, text, buttons, parse_mode: nil)
+        else
+          Telegram::Api.send_simple(@chat_id, text, parse_mode: nil)
+        end
       end
     end
   end

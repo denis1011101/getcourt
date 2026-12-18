@@ -53,7 +53,8 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
       source_url: SOURCE
     )
     extractor = Object.new
-    extractor.define_singleton_method(:call) do |message:, screenshot:|
+    extractor.define_singleton_method(:call) do |message:, screenshot:, allow_plain_quote: false|
+      raise "Expected allow_plain_quote: true" unless allow_plain_quote
       raise "Expected fetched text" unless message.include?("Екатеринбурге")
       raise "Expected nil screenshot" unless screenshot.nil?
 
@@ -104,6 +105,10 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
     assert_equal 1, SocialPost.where(network: "threads", kind: "play_request_quote").count
     assert_includes @sent_messages.first[:text], "Yekaterinburg"
     assert_includes @sent_messages.first[:text], "threads_post_777"
+    assert_equal(
+      [ [ { text: "Подписаться на @player", url: "https://www.threads.net/intent/follow?username=player" } ] ],
+      @sent_messages.first[:buttons]
+    )
     assert_includes @sent_messages.second[:text], "уже импортирована"
   end
 
@@ -114,7 +119,7 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
       source_url: SOURCE
     )
     extractor = Object.new
-    extractor.define_singleton_method(:call) do |message:, screenshot:|
+    extractor.define_singleton_method(:call) do |message:, screenshot:, **|
       { kind: "coach", sport: "Tennis", description: "Looking for a tennis coach this week" }
     end
 
@@ -166,7 +171,7 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
       error: :api_unavailable
     )
     extractor = Object.new
-    extractor.define_singleton_method(:call) do |message:, screenshot:|
+    extractor.define_singleton_method(:call) do |message:, screenshot:, **|
       { kind: "slot", city: "Belgrade", sport: "Tennis", description: "Court slot today at 20:00" }
     end
 
@@ -219,6 +224,10 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
     assert_equal 1, SocialPost.where(network: "threads", kind: "play_request_quote").where.not(posted_at: nil).count
     assert_includes @sent_messages.last[:text], "по ссылке"
     assert_includes @sent_messages.last[:text], "threads_link_post_1"
+    assert_equal(
+      [ [ { text: "Подписаться на @player", url: "https://www.threads.net/intent/follow?username=player" } ] ],
+      @sent_messages.last[:buttons]
+    )
   end
 
   test "falls back to regular PNG card post with original link when quoting is rejected by Meta" do
@@ -286,6 +295,7 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
     assert_includes fallback.text(locale: :en, limit: 500), SOURCE
     assert_includes @sent_messages.first[:text], "обычный пост с карточкой"
     assert_includes @sent_messages.first[:text], "threads_fallback_post_1"
+    assert_nil @sent_messages.first[:buttons]
     assert_includes @sent_messages.second[:text], "как карточка со ссылкой на оригинал"
     assert_includes @sent_messages.second[:text], "threads_fallback_post_1"
     assert_not_includes @sent_messages.second[:text], "fallback:"
@@ -598,6 +608,169 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
     assert_includes @sent_messages.last[:text], "закрыта"
   end
 
+  test "publishes plain AI quote without PlayRequest or city prompt, attaches follow button, and deduplicates repeats" do
+    fetched = Social::ThreadsPostFetcher::Result.new(
+      id: "17900044444",
+      text: "Утренний грунт после дождя пахнет невероятно",
+      source_url: SOURCE
+    )
+    extractor = Object.new
+    extractor.define_singleton_method(:call) do |message:, screenshot:, allow_plain_quote: false|
+      raise "Expected allow_plain_quote: true" unless allow_plain_quote
+
+      {
+        post_type: "plain_quote",
+        sport: "Tennis",
+        description: "Атмосферный утренний грунт после дождя — ради таких кадров и любим теннис."
+      }
+    end
+
+    published_contents = []
+    poster_factory = lambda do |content:, locale:, creation_id: nil, on_container_created: nil|
+      published_contents << content
+      poster = Object.new
+      poster.define_singleton_method(:call_with_result) do
+        on_container_created&.call("cid_plain_1")
+        Social::ThreadsPostingService::Result.new(
+          post_id: "threads_plain_777",
+          creation_id: "cid_plain_1",
+          status: :published,
+          retryable_new_container: false
+        )
+      end
+      poster
+    end
+
+    with_env("THREADS_ACCESS_TOKEN" => "tok", "THREADS_USER_ID" => "gc_id", "APP_HOST" => "getcourt.co") do
+      with_telegram_stub do
+        stub_singleton(Social::ThreadsPostFetcher, :call, ->(_url) { fetched }) do
+          stub_singleton(Ai::ThreadsPostDraft, :new, -> { extractor }) do
+            stub_singleton(Social::ThreadsPostingService, :new, poster_factory) do
+              assert_no_difference("PlayRequest.count") do
+                assert Telegram::Flows::ThreadsPlayRequestFlow.handle_message(
+                  private_message(chat_id: "10001", text: SOURCE)
+                )
+              end
+
+              # Repeat link must be deduplicated without calling AI or publishing again.
+              assert_no_difference([ "PlayRequest.count", "SocialPost.count" ]) do
+                assert Telegram::Flows::ThreadsPlayRequestFlow.handle_message(
+                  private_message(chat_id: "10001", text: SOURCE)
+                )
+              end
+            end
+          end
+        end
+      end
+    end
+
+    assert_equal 1, published_contents.size
+    content = published_contents.first
+    assert_instance_of Social::Content::ThreadsPlainQuote, content
+    assert_equal :quote_id, content.mode
+    assert_equal "17900044444", content.quote_post_id
+    assert_nil content.image_url
+    assert_equal "Tennis", content.topic_tag
+    assert_not_includes content.text(locale: :en, limit: 500), "getcourt.co"
+    assert_equal 1, SocialPost.where(network: "threads", kind: "threads_plain_quote").where.not(posted_at: nil).count
+
+    assert_includes @sent_messages.first[:text], "Обычная цитата опубликована"
+    assert_includes @sent_messages.first[:text], "Тег: Tennis"
+    assert_includes @sent_messages.first[:text], "threads_plain_777"
+    assert_equal(
+      [ [ { text: "Подписаться на @player", url: "https://www.threads.net/intent/follow?username=player" } ] ],
+      @sent_messages.first[:buttons]
+    )
+    assert_includes @sent_messages.second[:text], "уже был процитирован"
+  end
+
+  test "publishes plain AI quote via link_attachment when Meta API cannot fetch post ID and resumes on timeout" do
+    failed_fetch = Social::ThreadsPostFetcher::Result.new(id: nil, text: nil, source_url: SOURCE, error: :api_unavailable)
+    extractor = Object.new
+    extractor.define_singleton_method(:call) do |**|
+      {
+        post_type: "plain_quote",
+        description: "Красивый розыгрыш с выходом к сетке."
+      }
+    end
+
+    attempts = []
+    poster_factory = lambda do |content:, locale:, creation_id: nil, on_container_created: nil|
+      attempts << [ content, creation_id ]
+      poster = Object.new
+      if attempts.size == 1
+        poster.define_singleton_method(:call_with_result) do
+          on_container_created&.call("cid_plain_timeout")
+          Social::ThreadsPostingService::Result.new(
+            creation_id: "cid_plain_timeout",
+            status: :uncertain,
+            retryable_new_container: false,
+            error: "Net::ReadTimeout"
+          )
+        end
+      else
+        poster.define_singleton_method(:call_with_result) do
+          Social::ThreadsPostingService::Result.new(
+            post_id: "threads_plain_recovered",
+            creation_id: creation_id,
+            status: :published,
+            retryable_new_container: false
+          )
+        end
+      end
+      poster
+    end
+
+    with_env("THREADS_ACCESS_TOKEN" => "tok", "THREADS_USER_ID" => "gc_id", "APP_HOST" => "getcourt.co") do
+      with_telegram_stub do
+        stub_singleton(Social::ThreadsPostFetcher, :call, ->(_url) { failed_fetch }) do
+          stub_singleton(Ai::ThreadsPostDraft, :new, -> { extractor }) do
+            stub_singleton(Social::ThreadsPostingService, :new, poster_factory) do
+              assert_no_difference("PlayRequest.count") do
+                Telegram::Flows::ThreadsPlayRequestFlow.handle_message(
+                  private_message(chat_id: "10001", text: "#{SOURCE}\nКрасивый розыгрыш с выходом к сетке")
+                )
+              end
+
+              pending = SocialPost.find_by!(network: "threads", kind: "threads_plain_quote", dedup_key: "source:#{SOURCE}")
+              assert_nil pending.posted_at
+              assert_equal "pending:cid_plain_timeout", pending.external_post_id
+              assert_includes @sent_messages.last[:text], "без создания дубля"
+
+              # Retry resending the link resumes the same container without calling AI again.
+              assert_no_difference("PlayRequest.count") do
+                Telegram::Flows::ThreadsPlayRequestFlow.handle_message(
+                  private_message(chat_id: "10001", text: SOURCE)
+                )
+              end
+            end
+          end
+        end
+      end
+    end
+
+    assert_equal 2, attempts.size
+    first_content, first_cid = attempts.first
+    second_content, second_cid = attempts.second
+    assert_instance_of Social::Content::ThreadsPlainQuote, first_content
+    assert_equal :quote_link, first_content.mode
+    assert_equal SOURCE, first_content.link_attachment
+    assert_nil first_content.topic_tag
+    assert_nil first_cid
+    assert_nil second_content
+    assert_equal "cid_plain_timeout", second_cid
+
+    completed = SocialPost.find_by!(network: "threads", kind: "threads_plain_quote", dedup_key: "source:#{SOURCE}")
+    assert completed.posted_at.present?
+    assert_equal "threads_plain_recovered", completed.external_post_id
+    assert_includes @sent_messages.last[:text], "threads_plain_recovered"
+    assert_not_includes @sent_messages.last[:text], "Тег:"
+    assert_equal(
+      [ [ { text: "Подписаться на @player", url: "https://www.threads.net/intent/follow?username=player" } ] ],
+      @sent_messages.last[:buttons]
+    )
+  end
+
   private
 
   def private_message(chat_id:, text:)
@@ -609,7 +782,18 @@ class Telegram::Flows::ThreadsPlayRequestFlowTest < ActiveSupport::TestCase
   end
 
   def with_telegram_stub(&block)
-    stub_singleton(Telegram::Api, :send_simple, ->(chat_id, text, **opts) { @sent_messages << { chat_id: chat_id, text: text, opts: opts } }, &block)
+    stub_singleton(
+      Telegram::Api,
+      :send_simple,
+      ->(chat_id, text, **opts) { @sent_messages << { chat_id: chat_id, text: text, buttons: nil, opts: opts } }
+    ) do
+      stub_singleton(
+        Telegram::Api,
+        :send_with_buttons,
+        ->(chat_id, text, buttons, **opts) { @sent_messages << { chat_id: chat_id, text: text, buttons: buttons, opts: opts } },
+        &block
+      )
+    end
   end
 
   def with_env(vars)
