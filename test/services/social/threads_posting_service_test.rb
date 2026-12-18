@@ -169,6 +169,63 @@ class Social::ThreadsPostingServiceTest < ActiveSupport::TestCase
     assert_includes create_params[:text], "https://getcourt.co/play_requests/#{play_request.id}"
   end
 
+  test "posts plain AI quote as TEXT with quote_post_id or link_attachment, city-then-sport topic_tag, and no GetCourt link" do
+    City.create!(name: "Belgrade", asciiname: "Belgrade", country_code: "RS", population: 1_400_000)
+
+    quote_by_id = Social::Content::ThreadsPlainQuote.new(
+      source_url: "https://www.threads.com/@author/post/PRETTY1",
+      description: "Атмосферный грунтовый корт на закате — идеальный вечер для тенниса.",
+      quote_post_id: "17900033333",
+      city: "Belgrade",
+      sport: "Tennis"
+    )
+    assert_equal :quote_id, quote_by_id.mode
+    assert_nil quote_by_id.image_url
+    assert_equal "17900033333", quote_by_id.quote_post_id
+    assert_nil quote_by_id.link_attachment
+    assert_equal "Belgrade", quote_by_id.topic_tag
+    assert_equal "Атмосферный грунтовый корт на закате — идеальный вечер для тенниса.", quote_by_id.text(locale: :en, limit: 500)
+    assert_not_includes quote_by_id.text(locale: :en, limit: 500), "getcourt.co"
+
+    sport_only = Social::Content::ThreadsPlainQuote.new(
+      source_url: "https://www.threads.com/@author/post/PRETTY2",
+      description: "Clean single-handed backhand winner down the line.",
+      sport: "Tennis"
+    )
+    assert_equal :quote_link, sport_only.mode
+    assert_equal "Tennis", sport_only.topic_tag
+    assert_equal "https://www.threads.com/@author/post/PRETTY2", sport_only.link_attachment
+
+    no_tag = Social::Content::ThreadsPlainQuote.new(
+      source_url: "https://www.threads.com/@author/post/PRETTY3",
+      description: "Great morning energy on court."
+    )
+    assert_nil no_tag.topic_tag
+
+    posted_requests = []
+    create_response = ok_response('{"id":"plain_cid_1"}')
+    publish_response = ok_response('{"id":"plain_post_1"}')
+
+    with_env("THREADS_ACCESS_TOKEN" => "tok", "THREADS_USER_ID" => "user_1") do
+      service = Social::ThreadsPostingService.new(content: quote_by_id, locale: :en, poll_intervals: [], sleeper: ->(_) { })
+      service.define_singleton_method(:post_form) do |uri, params|
+        posted_requests << [ uri.to_s, params ]
+        uri.to_s.end_with?("/threads") ? create_response : publish_response
+      end
+
+      result = service.call_with_result
+      assert result.published?
+      assert_equal "plain_post_1", result.post_id
+    end
+
+    _, create_params = posted_requests.first
+    assert_equal "TEXT", create_params[:media_type]
+    assert_equal "17900033333", create_params[:quote_post_id]
+    assert_equal "Belgrade", create_params[:topic_tag]
+    assert_nil create_params[:image_url]
+    assert_nil create_params[:link_attachment]
+  end
+
   test "builds fallback_card with share card image, PlayRequest link, original post link, and city topic_tag" do
     user = User.create!(email: "threads-fallback-card@example.com", name: "Denis")
     play_request = PlayRequest.create!(
